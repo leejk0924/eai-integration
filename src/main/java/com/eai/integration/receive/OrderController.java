@@ -1,6 +1,7 @@
 package com.eai.integration.receive;
 
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,15 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/orders")
+@RequiredArgsConstructor
 public class OrderController {
 
     private final XmlWellFormedValidator validator;
     private final OrderFileStore store;
-
-    public OrderController(XmlWellFormedValidator validator, OrderFileStore store) {
-        this.validator = validator;
-        this.store = store;
-    }
 
     @PostMapping(
             consumes = {MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE},
