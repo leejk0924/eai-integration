@@ -25,7 +25,7 @@
   - 배치 규칙: 메인 클래스(`EaiIntegrationApplication`)를 제외한 모든 클래스는 `domain`, `application`, `adapter`, `config` 중 하나에 있어야 한다(`receive` 같은 옛 패키지 재발 방지). `adapter` 아래는 `adapter.in.<종류>` 또는 `adapter.out.<종류>`여야 하고(`adapter.in` 직속 금지), `application` 아래는 `port.in`, `port.out`, `service` 중 하나여야 한다.
 - 의존성은 `archunit-junit5`를 테스트 범위로만 추가한다.
 - ADR-0002(JdbcClient)는 유지한다. DB 포트(`OrderRepository`)와 JDBC 어댑터는 이슈 #3에서 만든다.
-- 전환은 세 PR로 나눴다. 첫 PR은 규칙만 추가해 해당 패키지가 비어 있었으므로 빈 대상에도 통과하게 두었고(`allowEmptyShould`), 마지막 PR에서 이를 제거했다. 이제 대상 패키지가 비면 규칙이 실패한다.
+- 전환은 세 PR로 나눴다. 첫 PR은 규칙만 추가해 해당 패키지가 비어 있었으므로 빈 대상에도 통과하게 두었고(`allowEmptyShould`), 마지막 PR에서 이를 제거했다. 이제 각 규칙의 검사 대상 전체가 비면 규칙이 실패한다. 특정 하위 패키지(예: `adapter.in.startup`)가 비는 것까지 잡지는 않는다.
 
 ## 결과
 - 이벤트 전달, 파일 저장소, 수신 프로토콜 교체가 어댑터 추가만으로 가능해진다.
