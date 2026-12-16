@@ -127,6 +127,15 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 주문_ID로_내_주문만_조회한다() {
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('A001', 'OTHER_" + key + "', 'RECEIVED')").update();
+        repository.saveAll(List.of(order("I1", "1000")));
+
+        assertThat(repository.find("A001")).get().extracting("itemId", "status").containsExactly("I1", OrderStatus.RECEIVED);
+        assertThat(repository.find("A002")).isEmpty();
+    }
+
+    @Test
     void 저장한_주문의_ORDER_ID를_입력_순서대로_돌려준다() {
         assertThat(repository.saveAll(List.of(order("I1", "1000"), order("I2", "2000")))).containsExactly("A001", "A002");
     }

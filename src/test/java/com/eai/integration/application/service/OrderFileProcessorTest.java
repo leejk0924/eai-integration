@@ -12,6 +12,7 @@ import com.eai.integration.domain.ParsedOrderFile;
 import com.eai.integration.support.LogCapture;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class OrderFileProcessorTest {
@@ -20,6 +21,11 @@ class OrderFileProcessorTest {
         @Override
         public List<String> saveAll(List<NewOrder> orders) {
             throw new IllegalStateException("DB 장애");
+        }
+
+        @Override
+        public Optional<Order> find(String orderId) {
+            return Optional.empty();
         }
 
         @Override
