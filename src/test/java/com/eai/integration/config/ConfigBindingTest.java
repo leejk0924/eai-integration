@@ -19,7 +19,7 @@ import org.springframework.core.env.StandardEnvironment;
 class ConfigBindingTest {
 
     @Configuration
-    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class})
+    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class, ShipmentBatchProperties.class})
     @Import(ClockConfig.class)
     static class TestConfig {
     }
@@ -62,6 +62,22 @@ class ConfigBindingTest {
                         "eai.batch.receipt.bands[0].size=200")
                 .run(context -> {
                     ReceiptBatchProperties properties = context.getBean(ReceiptBatchProperties.class);
+                    assertThat(properties.at(LocalTime.of(20, 0)).interval()).isEqualTo(Duration.ofSeconds(30));
+                    assertThat(properties.at(LocalTime.of(20, 0)).size()).isEqualTo(50);
+                    assertThat(properties.at(LocalTime.of(10, 0)).interval()).isEqualTo(Duration.ofSeconds(10));
+                    assertThat(properties.at(LocalTime.of(10, 0)).size()).isEqualTo(200);
+                });
+    }
+
+    @Test
+    void 배송_배치_기본값과_시간대별_설정을_바인딩한다() {
+        runner.withPropertyValues(
+                        "eai.batch.shipment.bands[0].from=09:00",
+                        "eai.batch.shipment.bands[0].to=18:00",
+                        "eai.batch.shipment.bands[0].interval=10s",
+                        "eai.batch.shipment.bands[0].size=200")
+                .run(context -> {
+                    ShipmentBatchProperties properties = context.getBean(ShipmentBatchProperties.class);
                     assertThat(properties.at(LocalTime.of(20, 0)).interval()).isEqualTo(Duration.ofSeconds(30));
                     assertThat(properties.at(LocalTime.of(20, 0)).size()).isEqualTo(50);
                     assertThat(properties.at(LocalTime.of(10, 0)).interval()).isEqualTo(Duration.ofSeconds(10));
