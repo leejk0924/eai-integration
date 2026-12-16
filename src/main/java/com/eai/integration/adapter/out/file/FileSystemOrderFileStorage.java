@@ -1,5 +1,8 @@
-package com.eai.integration.receive;
+package com.eai.integration.adapter.out.file;
 
+import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.domain.FileStage;
+import com.eai.integration.receive.StorageProperties;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -17,34 +20,31 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 @Component
-public class OrderFileStore {
-
-    public enum Stage {
-        INBOX, PROCESSING, DONE, ERROR;
-
-        String directoryName() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-    }
+public class FileSystemOrderFileStorage implements OrderFileStorage {
 
     private static final String EXTENSION = ".xml";
 
+    private static String directoryName(FileStage stage) {
+        return stage.name().toLowerCase(Locale.ROOT);
+    }
+
     private final Path baseDir;
 
-    public OrderFileStore(StorageProperties properties) {
+    public FileSystemOrderFileStorage(StorageProperties properties) {
         this.baseDir = properties.baseDir();
         try {
-            for (Stage stage : Stage.values()) {
-                Files.createDirectories(baseDir.resolve(stage.directoryName()));
+            for (FileStage stage : FileStage.values()) {
+                Files.createDirectories(baseDir.resolve(directoryName(stage)));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
+    @Override
     public String saveToInbox(byte[] content) {
         String fileId = UUID.randomUUID().toString();
-        Path target = path(Stage.INBOX, fileId);
+        Path target = path(FileStage.INBOX, fileId);
         Path temp = target.resolveSibling(fileId + ".tmp");
         try {
             Files.write(temp, content);
@@ -64,7 +64,8 @@ public class OrderFileStore {
         }
     }
 
-    public void move(String fileId, Stage from, Stage to) {
+    @Override
+    public void move(String fileId, FileStage from, FileStage to) {
         try {
             Files.move(path(from, fileId), path(to, fileId), StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
@@ -72,7 +73,8 @@ public class OrderFileStore {
         }
     }
 
-    public void delete(Stage stage, String fileId) {
+    @Override
+    public void delete(FileStage stage, String fileId) {
         try {
             Files.deleteIfExists(path(stage, fileId));
         } catch (IOException e) {
@@ -80,9 +82,10 @@ public class OrderFileStore {
         }
     }
 
-    public List<String> list(Stage stage) {
+    @Override
+    public List<String> list(FileStage stage) {
         List<ListedFile> listed = new ArrayList<>();
-        try (Stream<Path> files = Files.list(baseDir.resolve(stage.directoryName()))) {
+        try (Stream<Path> files = Files.list(baseDir.resolve(directoryName(stage)))) {
             for (Path file : (Iterable<Path>) files::iterator) {
                 String name = file.getFileName().toString();
                 if (!name.endsWith(EXTENSION)) {
@@ -109,7 +112,8 @@ public class OrderFileStore {
     private record ListedFile(String fileId, FileTime modified) {
     }
 
-    public Path path(Stage stage, String fileId) {
-        return baseDir.resolve(stage.directoryName()).resolve(fileId + EXTENSION);
+    @Override
+    public Path path(FileStage stage, String fileId) {
+        return baseDir.resolve(directoryName(stage)).resolve(fileId + EXTENSION);
     }
 }

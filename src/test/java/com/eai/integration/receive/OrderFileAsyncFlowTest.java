@@ -4,7 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import com.eai.integration.receive.OrderFileStore.Stage;
+import com.eai.integration.adapter.in.event.OrderFileEventListener;
+import com.eai.integration.adapter.in.web.OrderController;
+import com.eai.integration.adapter.out.event.SpringOrderFileEventPublisher;
+import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
+import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.application.service.OrderFileProcessor;
+import com.eai.integration.application.service.ProcessOrderFileService;
+import com.eai.integration.application.service.ReceiveOrderFileService;
+import com.eai.integration.application.service.XmlWellFormedValidator;
+import com.eai.integration.domain.FileStage;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -48,17 +57,17 @@ class OrderFileAsyncFlowTest {
         }
     }
 
-    static class FaultyStore extends OrderFileStore {
+    static class FaultyStorage extends FileSystemOrderFileStorage {
 
-        volatile Stage failMoveTo;
+        volatile FileStage failMoveTo;
         volatile boolean failDelete;
 
-        FaultyStore(StorageProperties properties) {
+        FaultyStorage(StorageProperties properties) {
             super(properties);
         }
 
         @Override
-        public void move(String fileId, Stage from, Stage to) {
+        public void move(String fileId, FileStage from, FileStage to) {
             if (to == failMoveTo) {
                 throw new UncheckedIOException(new java.io.IOException("이동 실패"));
             }
@@ -66,7 +75,7 @@ class OrderFileAsyncFlowTest {
         }
 
         @Override
-        public void delete(Stage stage, String fileId) {
+        public void delete(FileStage stage, String fileId) {
             if (failDelete) {
                 throw new UncheckedIOException(new java.io.IOException("삭제 실패"));
             }
@@ -75,15 +84,16 @@ class OrderFileAsyncFlowTest {
     }
 
     ControlledProcessor processor = new ControlledProcessor();
-    FaultyStore store;
+    FaultyStorage store;
 
     OrderController start() {
-        store = new FaultyStore(new StorageProperties(baseDir));
+        store = new FaultyStorage(new StorageProperties(baseDir));
         context = new AnnotationConfigApplicationContext();
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=1").applyTo(context);
-        context.registerBean(OrderFileStore.class, () -> store);
+        context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
-        context.register(AsyncConfig.class, OrderFileListener.class, OrderController.class, XmlWellFormedValidator.class);
+        context.register(AsyncConfig.class, OrderFileEventListener.class, OrderController.class, ReceiveOrderFileService.class,
+                ProcessOrderFileService.class, SpringOrderFileEventPublisher.class, XmlWellFormedValidator.class);
         context.refresh();
         return context.getBean(OrderController.class);
     }
@@ -173,7 +183,7 @@ class OrderFileAsyncFlowTest {
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(count("processing")).isEqualTo(1));
         controller.receive(xml(2));
         store.failDelete = true;
-        store.failMoveTo = Stage.ERROR;
+        store.failMoveTo = FileStage.ERROR;
 
         var rejected = controller.receive(xml(3));
 
@@ -198,7 +208,7 @@ class OrderFileAsyncFlowTest {
     void done_이동이_실패하면_error로_옮기지_않고_processing에_남긴다() throws Exception {
         release.countDown();
         OrderController controller = start();
-        store.failMoveTo = Stage.DONE;
+        store.failMoveTo = FileStage.DONE;
 
         String fileId = controller.receive(xml(1)).getBody().get("fileId");
 
@@ -212,7 +222,7 @@ class OrderFileAsyncFlowTest {
     void inbox에서_processing_이동이_실패하면_inbox에_남기고_처리하지_않는다() throws Exception {
         release.countDown();
         OrderController controller = start();
-        store.failMoveTo = Stage.PROCESSING;
+        store.failMoveTo = FileStage.PROCESSING;
 
         String fileId = controller.receive(xml(1)).getBody().get("fileId");
 

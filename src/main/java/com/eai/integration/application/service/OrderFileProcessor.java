@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration.application.service;
 
 import java.nio.file.Path;
 import org.springframework.stereotype.Component;

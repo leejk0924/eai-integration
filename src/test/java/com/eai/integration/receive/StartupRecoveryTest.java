@@ -7,7 +7,14 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.eai.integration.receive.OrderFileStore.Stage;
+import com.eai.integration.adapter.in.event.OrderFileEventListener;
+import com.eai.integration.adapter.out.event.SpringOrderFileEventPublisher;
+import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
+import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.application.service.OrderFileProcessor;
+import com.eai.integration.application.service.ProcessOrderFileService;
+import com.eai.integration.domain.FileStage;
+import com.eai.integration.domain.OrderFileReceivedEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,7 +38,7 @@ class StartupRecoveryTest {
     @TempDir
     Path baseDir;
 
-    OrderFileStore store;
+    OrderFileStorage store;
 
     ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
@@ -39,7 +46,7 @@ class StartupRecoveryTest {
 
     @BeforeEach
     void setUp() {
-        store = new OrderFileStore(new StorageProperties(baseDir));
+        store = new FileSystemOrderFileStorage(new StorageProperties(baseDir));
         logs.start();
         ((Logger) LoggerFactory.getLogger(StartupRecovery.class)).addAppender(logs);
     }
@@ -86,7 +93,7 @@ class StartupRecoveryTest {
     void 확장자는_마지막_것만_제거한다() throws Exception {
         put("inbox", "a.xml.xml", 1000);
 
-        assertThat(store.list(Stage.INBOX)).containsExactly("a.xml");
+        assertThat(store.list(FileStage.INBOX)).containsExactly("a.xml");
     }
 
     @Test
@@ -94,7 +101,7 @@ class StartupRecoveryTest {
         put("inbox", "a.xml", 1000);
         Files.createSymbolicLink(baseDir.resolve("inbox").resolve("gone.xml"), baseDir.resolve("missing-target"));
 
-        assertThat(store.list(Stage.INBOX)).containsExactly("a");
+        assertThat(store.list(FileStage.INBOX)).containsExactly("a");
     }
 
     @Test
@@ -143,7 +150,7 @@ class StartupRecoveryTest {
         recovery.run(null);
 
         assertThat(attempts[0]).isEqualTo(1);
-        assertThat(store.list(Stage.INBOX)).containsExactly("a", "b");
+        assertThat(store.list(FileStage.INBOX)).containsExactly("a", "b");
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains("aborted"));
     }
 
@@ -157,7 +164,7 @@ class StartupRecoveryTest {
         recovery.afterSingletonsInstantiated();
         recovery.run(null);
 
-        assertThat(store.list(Stage.INBOX)).containsExactly("a");
+        assertThat(store.list(FileStage.INBOX)).containsExactly("a");
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains("queue-full-timeout"));
     }
 
@@ -171,7 +178,7 @@ class StartupRecoveryTest {
         recovery.run(null);
 
         assertThat(published).isEmpty();
-        assertThat(store.list(Stage.PROCESSING)).containsExactly("p");
+        assertThat(store.list(FileStage.PROCESSING)).containsExactly("p");
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("fileId=p "));
     }
 
@@ -194,15 +201,15 @@ class StartupRecoveryTest {
         };
         context = new AnnotationConfigApplicationContext();
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=1").applyTo(context);
-        context.registerBean(OrderFileStore.class, () -> store);
+        context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
-        context.register(AsyncConfig.class, OrderFileListener.class, StartupRecovery.class);
+        context.register(AsyncConfig.class, OrderFileEventListener.class, ProcessOrderFileService.class, StartupRecovery.class);
         context.refresh();
 
         context.getBean(StartupRecovery.class).run(null);
 
-        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertThat(store.list(Stage.DONE)).hasSize(8));
-        assertThat(store.list(Stage.INBOX)).isEmpty();
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> assertThat(store.list(FileStage.DONE)).hasSize(8));
+        assertThat(store.list(FileStage.INBOX)).isEmpty();
         assertThat(processed).containsExactly("f7", "f6", "f5", "f4", "f3", "f2", "f1", "f0");
     }
 
@@ -218,16 +225,16 @@ class StartupRecoveryTest {
         };
         context = new AnnotationConfigApplicationContext();
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=5").applyTo(context);
-        context.registerBean(OrderFileStore.class, () -> store);
+        context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
-        context.register(AsyncConfig.class, OrderFileListener.class, StartupRecovery.class);
+        context.register(AsyncConfig.class, OrderFileEventListener.class, ProcessOrderFileService.class, StartupRecovery.class);
         context.refresh();
 
         String freshId = store.saveToInbox("<ITEM/>".getBytes(StandardCharsets.UTF_8));
         context.publishEvent(new OrderFileReceivedEvent(freshId));
         context.getBean(StartupRecovery.class).run(null);
 
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(store.list(Stage.DONE)).hasSize(2));
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(store.list(FileStage.DONE)).hasSize(2));
         assertThat(processed).containsExactlyInAnyOrder("old", freshId);
         assertThat(logs.list).noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.WARN));
     }

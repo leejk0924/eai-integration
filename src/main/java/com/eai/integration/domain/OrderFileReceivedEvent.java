@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration.domain;
 
 public record OrderFileReceivedEvent(String fileId) {
 }

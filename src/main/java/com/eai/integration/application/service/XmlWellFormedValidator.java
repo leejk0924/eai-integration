@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration.application.service;
 
 import java.io.StringReader;
 import java.nio.ByteBuffer;
