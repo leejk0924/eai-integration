@@ -10,6 +10,7 @@ import com.eai.integration.application.port.out.ShipmentRepository;
 import com.eai.integration.application.service.RegisterShipmentsService;
 import com.eai.integration.config.ApplicantProperties;
 import com.eai.integration.domain.NewOrder;
+import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,9 +85,9 @@ class ShipmentBatchFlowTest {
                 .param("id", orderId).param("key", key).query(String.class).single();
     }
 
-    private int shipmentCount() {
-        return jdbc.sql("SELECT COUNT(*) FROM SHIPMENT_TB WHERE APPLICANT_KEY = :key")
-                .param("key", key).query(Integer.class).single();
+    private List<String> shippedOrderIds() {
+        return jdbc.sql("SELECT ORDER_ID FROM SHIPMENT_TB WHERE APPLICANT_KEY = :key ORDER BY SHIPMENT_ID")
+                .param("key", key).query(String.class).list();
     }
 
     private NewOrder order(String itemId, OrderStatus status) {
@@ -102,7 +103,22 @@ class ShipmentBatchFlowTest {
         assertThat(status("A001")).isEqualTo("SHIPPED");
         assertThat(status("A002")).isEqualTo("RECEIVED");
         assertThat(status("A003")).isEqualTo("SHIPPED");
-        assertThat(shipmentCount()).isEqualTo(2);
+        assertThat(shippedOrderIds()).containsExactly("A001", "A003");
+    }
+
+    @Test
+    void 한_주문의_등록이_실패해도_롤백되고_다음_주문은_커밋된다() {
+        orders.saveAll(List.of(order("I1", OrderStatus.RECEIPT_UPLOADED), order("I2", OrderStatus.RECEIPT_UPLOADED)));
+        ShipmentRepository real = context.getBean(ShipmentRepository.class);
+        ShipmentRepository oversizedFirst = o -> real.register("A001".equals(o.orderId())
+                ? new Order(o.orderId(), o.userId(), "I".repeat(101), o.name(), o.address(), o.itemName(), o.price(), o.status())
+                : o);
+
+        new RegisterShipmentsService(orders, oversizedFirst).registerShipments(10);
+
+        assertThat(status("A001")).isEqualTo("SHIPMENT_FAILED");
+        assertThat(status("A002")).isEqualTo("SHIPPED");
+        assertThat(shippedOrderIds()).containsExactly("A002");
     }
 
     @Test
@@ -110,11 +126,12 @@ class ShipmentBatchFlowTest {
         orders.saveAll(List.of(order("I1", OrderStatus.RECEIPT_UPLOADED), order("I2", OrderStatus.RECEIPT_UPLOADED)));
 
         useCase.registerShipments(1);
-        assertThat(shipmentCount()).isEqualTo(1);
+        assertThat(shippedOrderIds()).containsExactly("A001");
+        assertThat(status("A002")).isEqualTo("RECEIPT_UPLOADED");
         useCase.registerShipments(1);
+        assertThat(shippedOrderIds()).containsExactly("A001", "A002");
         useCase.registerShipments(1);
 
-        assertThat(shipmentCount()).isEqualTo(2);
-        assertThat(status("A002")).isEqualTo("SHIPPED");
+        assertThat(shippedOrderIds()).containsExactly("A001", "A002");
     }
 }
