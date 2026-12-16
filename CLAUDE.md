@@ -13,6 +13,8 @@
 - 로컬 인프라: `docker compose up -d` (Oracle Free, FTP)
 - 실행: `./gradlew bootRun`
 - 테스트: `./gradlew test` (Docker 필요)
+- 프로필: 기본은 `local`(docker compose 기본값 사용), 운영은 `SPRING_PROFILES_ACTIVE=prod`(접속 정보를 환경변수나 `.env`로 모두 받는다)
+- 설정 파일: `application.yml`(공통), `application-local.yml`, `application-prod.yml`
 
 ## 문서
 - 요구사항: `docs/requirements.md`
@@ -23,6 +25,7 @@
 - 기능 구현 코드(Java, SQL, yml)에 주석과 javadoc을 넣지 않는다. 설명은 이름, 구조, 문서로 한다.
 - 변수명·함수명은 영어, 커밋 메시지와 문서는 한글이다.
 - 사용자에게 보이는 응답은 한국어로 한다.
+- 이슈, PR 제목과 본문, 커밋 메시지, 문서는 모두 한국어로 쓴다.
 
 ## 데이터 제약
 - 테이블과 컬럼을 추가하지 않는다. `ORDER_TB`, `SHIPMENT_TB`만 쓰고 DELETE를 쓰지 않는다 (SELECT, INSERT, UPDATE만 허용).
