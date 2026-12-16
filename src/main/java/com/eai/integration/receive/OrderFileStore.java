@@ -5,8 +5,15 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -71,6 +78,35 @@ public class OrderFileStore {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public List<String> list(Stage stage) {
+        List<ListedFile> listed = new ArrayList<>();
+        try (Stream<Path> files = Files.list(baseDir.resolve(stage.directoryName()))) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String name = file.getFileName().toString();
+                if (!name.endsWith(EXTENSION)) {
+                    continue;
+                }
+                try {
+                    BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+                    if (attributes.isRegularFile()) {
+                        listed.add(new ListedFile(name.substring(0, name.length() - EXTENSION.length()), attributes.lastModifiedTime()));
+                    }
+                } catch (NoSuchFileException e) {
+                    continue;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return listed.stream()
+                .sorted(Comparator.comparing(ListedFile::modified).thenComparing(ListedFile::fileId))
+                .map(ListedFile::fileId)
+                .toList();
+    }
+
+    private record ListedFile(String fileId, FileTime modified) {
     }
 
     public Path path(Stage stage, String fileId) {
