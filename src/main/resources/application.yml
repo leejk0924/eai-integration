@@ -7,6 +7,8 @@ spring:
     default: local
 
 eai:
+  storage:
+    base-dir: ${STORAGE_BASE_DIR:data}
   tables:
     order: ORDER_TB
     shipment: SHIPMENT_TB

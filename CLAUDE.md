@@ -7,7 +7,7 @@
 - Oracle DB, 데이터 접근은 `JdbcClient` (JPA를 쓰지 않는다. 근거는 `docs/adr`)
 - 비동기 처리는 Spring Event와 `@Async`, 배치는 `SchedulingConfigurer`의 동적 `Trigger`
 - 테스트는 JUnit 5와 Testcontainers(Oracle Free), 내장 FTP 서버
-- 필요한 라이브러리만 의존성에 넣는다. 기능마다 최소로 쓰고, 불필요한 플랫폼·부가 기능은 추가하지 않는다.
+- 필요한 라이브러리만 의존성에 넣는다. 기능마다 최소로 쓰고, 불필요한 플랫폼·부가 기능은 추가하지 않는다. Lombok은 생성자 주입용 `@RequiredArgsConstructor`로만 쓴다(ADR-0008).
 
 ## 명령어
 - 로컬 인프라: `docker compose up -d` (Oracle Free, FTP)
