@@ -10,4 +10,5 @@
 | [0004](0004-id-generation.md) | ID 채번: MAX+1 | 승인됨 |
 | [0005](0005-scope-and-limitations.md) | 제외 범위와 알려진 한계 | 승인됨 |
 | [0006](0006-receive-validation-and-backpressure.md) | 수신 검증과 대기열 포화 처리 | 승인됨 |
+| [0007](0007-startup-recovery.md) | 기동 시 복구 | 승인됨 |
 | [0008](0008-lombok.md) | Lombok 도입: 생성자 주입 보일러플레이트 제거 | 승인됨 |
