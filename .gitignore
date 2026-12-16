@@ -1,0 +1,26 @@
+# 빌드 산출물
+.gradle/
+build/
+out/
+bin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# 비밀 정보 (저장소에는 .env.example만 올린다)
+.env
+
+# 런타임 데이터·로그
+data/
+logs/
+
+# Claude Code 개인 설정
+.claude/
+
+# 과제 원본 자료 (저장소에 올리지 않는다)
+docs/assignment/
