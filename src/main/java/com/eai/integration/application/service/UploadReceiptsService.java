@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
 public class UploadReceiptsService implements UploadReceiptsUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(UploadReceiptsService.class);
-    private static final String STEP = "upload-receipt";
+    private static final String CLAIM_STEP = "claim-receipt";
+    private static final String UPLOAD_STEP = "upload-receipt";
 
     private final OrderRepository orders;
     private final ReceiptUploader uploader;
@@ -23,13 +24,10 @@ public class UploadReceiptsService implements UploadReceiptsUseCase {
 
     @Override
     public synchronized void uploadReceipts(int limit) {
+        recoverUploading();
         for (Order order : orders.findByStatus(OrderStatus.RECEIVED, limit)) {
-            try {
-                if (orders.updateStatus(order.orderId(), OrderStatus.RECEIVED, OrderStatus.RECEIPT_UPLOADING)) {
-                    upload(order);
-                }
-            } catch (RuntimeException e) {
-                log.error(StageLog.failure(order.orderId(), STEP, OrderStatus.RECEIVED.name(), OrderStatus.RECEIPT_UPLOADING.name(), e), e);
+            if (transition(order, OrderStatus.RECEIVED, OrderStatus.RECEIPT_UPLOADING, CLAIM_STEP)) {
+                upload(order);
             }
         }
     }
@@ -37,25 +35,35 @@ public class UploadReceiptsService implements UploadReceiptsUseCase {
     @Override
     public synchronized void recoverUploading() {
         for (Order order : orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, Integer.MAX_VALUE)) {
-            try {
-                upload(order);
-            } catch (RuntimeException e) {
-                log.error(StageLog.failure(order.orderId(), STEP, OrderStatus.RECEIPT_UPLOADING.name(), OrderStatus.RECEIPT_UPLOADING.name(), e), e);
-            }
+            upload(order);
         }
     }
 
     private void upload(Order order) {
-        OrderStatus from = OrderStatus.RECEIPT_UPLOADING;
         UploadResult result;
         try {
             result = uploader.upload(Receipt.of(applicantName, order));
         } catch (RuntimeException e) {
-            orders.updateStatus(order.orderId(), from, OrderStatus.RECEIPT_FAILED);
-            log.error(StageLog.failure(order.orderId(), STEP, from.name(), OrderStatus.RECEIPT_FAILED.name(), e), e);
+            log.error(StageLog.failure(order.orderId(), UPLOAD_STEP, OrderStatus.RECEIPT_UPLOADING.name(), OrderStatus.RECEIPT_FAILED.name(), e), e);
+            transition(order, OrderStatus.RECEIPT_UPLOADING, OrderStatus.RECEIPT_FAILED, "record-receipt-failure");
             return;
         }
-        orders.updateStatus(order.orderId(), from, OrderStatus.RECEIPT_UPLOADED);
-        log.info(StageLog.success(order.orderId(), STEP + "(" + result + ")", from.name(), OrderStatus.RECEIPT_UPLOADED.name()));
+        transition(order, OrderStatus.RECEIPT_UPLOADING, OrderStatus.RECEIPT_UPLOADED, UPLOAD_STEP + "(" + result + ")");
+    }
+
+    private boolean transition(Order order, OrderStatus from, OrderStatus to, String step) {
+        boolean updated;
+        try {
+            updated = orders.updateStatus(order.orderId(), from, to);
+        } catch (RuntimeException e) {
+            log.error(StageLog.failure(order.orderId(), step, from.name(), to.name(), e), e);
+            return false;
+        }
+        if (updated) {
+            log.info(StageLog.success(order.orderId(), step, from.name(), to.name()));
+        } else {
+            log.warn(StageLog.failure(order.orderId(), step, from.name(), to.name(), new IllegalStateException("상태가 이미 바뀌어 갱신하지 않았다")));
+        }
+        return updated;
     }
 }

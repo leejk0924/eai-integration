@@ -37,6 +37,14 @@ class ReceiptBatchPropertiesTest {
     }
 
     @Test
+    void 시간대의_경계가_없거나_같으면_거부한다() {
+        assertThatThrownBy(() -> new Band(null, LocalTime.of(6, 0), Duration.ofSeconds(1), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Band(LocalTime.of(6, 0), null, Duration.ofSeconds(1), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Band(LocalTime.of(9, 0), LocalTime.of(9, 0), Duration.ofSeconds(1), 1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 간격이나_건수가_잘못되면_거부한다() {
         assertThatThrownBy(() -> new ReceiptBatchProperties(Duration.ZERO, 1, null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReceiptBatchProperties(Duration.ofSeconds(1), 0, null)).isInstanceOf(IllegalArgumentException.class);

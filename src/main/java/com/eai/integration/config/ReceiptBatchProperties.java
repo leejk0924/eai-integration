@@ -13,16 +13,26 @@ public record ReceiptBatchProperties(Duration interval, int size, List<Band> ban
         bands = bands == null ? List.of() : List.copyOf(bands);
     }
 
-    public Band at(LocalTime time) {
+    public Schedule at(LocalTime time) {
         return bands.stream()
                 .filter(band -> band.contains(time))
                 .findFirst()
-                .orElse(new Band(null, null, interval, size));
+                .map(band -> new Schedule(band.interval(), band.size()))
+                .orElse(new Schedule(interval, size));
+    }
+
+    public record Schedule(Duration interval, int size) {
     }
 
     public record Band(LocalTime from, LocalTime to, Duration interval, int size) {
 
         public Band {
+            if (from == null || to == null) {
+                throw new IllegalArgumentException("시간대의 from과 to는 모두 필요하다");
+            }
+            if (from.equals(to)) {
+                throw new IllegalArgumentException("시간대의 from과 to는 달라야 한다: " + from);
+            }
             validate(interval, size);
         }
 

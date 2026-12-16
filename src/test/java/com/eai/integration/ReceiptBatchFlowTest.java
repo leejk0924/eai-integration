@@ -9,21 +9,16 @@ import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.service.UploadReceiptsService;
 import com.eai.integration.config.ApplicantProperties;
 import com.eai.integration.config.FtpProperties;
+import com.eai.integration.adapter.in.startup.ReceiptRecoveryRunner;
 import com.eai.integration.domain.NewOrder;
+import com.eai.integration.support.FtpTestServer;
 import com.eai.integration.domain.OrderStatus;
-import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
-import org.apache.ftpserver.FtpServer;
-import org.apache.ftpserver.FtpServerFactory;
-import org.apache.ftpserver.ftplet.Authority;
-import org.apache.ftpserver.listener.ListenerFactory;
-import org.apache.ftpserver.usermanager.impl.BaseUser;
-import org.apache.ftpserver.usermanager.impl.WritePermission;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +50,7 @@ class ReceiptBatchFlowTest {
     Path ftpHome;
 
     AnnotationConfigApplicationContext context;
-    FtpServer ftp;
+    FtpTestServer ftp;
     JdbcClient jdbc;
     OrderRepository repository;
     UploadReceiptsUseCase useCase;
@@ -75,21 +70,7 @@ class ReceiptBatchFlowTest {
     @BeforeEach
     void setUp() throws Exception {
         key = "K" + UUID.randomUUID().toString().substring(0, 8);
-        int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
-        BaseUser user = new BaseUser();
-        user.setName("accounting");
-        user.setPassword("accounting");
-        user.setHomeDirectory(ftpHome.toString());
-        user.setAuthorities(List.<Authority>of(new WritePermission()));
-        FtpServerFactory factory = new FtpServerFactory();
-        factory.getUserManager().save(user);
-        ListenerFactory listener = new ListenerFactory();
-        listener.setPort(port);
-        factory.addListener("default", listener.createListener());
-        ftp = factory.createServer();
+        ftp = new FtpTestServer(ftpHome);
         ftp.start();
 
         context = new AnnotationConfigApplicationContext();
@@ -101,7 +82,7 @@ class ReceiptBatchFlowTest {
         context.refresh();
         jdbc = context.getBean(JdbcClient.class);
         repository = context.getBean(OrderRepository.class);
-        useCase = new UploadReceiptsService(repository, new FtpReceiptUploader(new FtpProperties("localhost", port, "accounting", "accounting", "/")), "홍길동");
+        useCase = new UploadReceiptsService(repository, new FtpReceiptUploader(new FtpProperties("localhost", ftp.port(), "accounting", "accounting", "/")), "홍길동");
     }
 
     @AfterEach
@@ -134,17 +115,46 @@ class ReceiptBatchFlowTest {
         assertThat(ftpHome.resolve("홍길동_A002.txt")).doesNotExist();
     }
 
+    private void markUploading() {
+        jdbc.sql("UPDATE ORDER_TB SET STATUS = 'RECEIPT_UPLOADING' WHERE APPLICANT_KEY = :key").param("key", key).update();
+    }
+
     @Test
-    void 같은_파일이_이미_있으면_업로드_없이_완료_처리한다() throws Exception {
+    void 같은_파일이_이미_있으면_저장_명령_없이_완료_처리한다() throws Exception {
         repository.saveAll(List.of(order("I1", OrderStatus.RECEIVED)));
         useCase.uploadReceipts(10);
-        jdbc.sql("UPDATE ORDER_TB SET STATUS = 'RECEIPT_UPLOADING' WHERE APPLICANT_KEY = :key").param("key", key).update();
-        long modified = Files.getLastModifiedTime(ftpHome.resolve("홍길동_A001.txt")).toMillis();
+        markUploading();
+        int storBefore = ftp.storCount();
+        byte[] original = Files.readAllBytes(ftpHome.resolve("홍길동_A001.txt"));
 
         useCase.recoverUploading();
 
         assertThat(status("A001")).isEqualTo("RECEIPT_UPLOADED");
-        assertThat(Files.getLastModifiedTime(ftpHome.resolve("홍길동_A001.txt")).toMillis()).isEqualTo(modified);
+        assertThat(ftp.storCount()).isEqualTo(storBefore);
+        assertThat(Files.readAllBytes(ftpHome.resolve("홍길동_A001.txt"))).isEqualTo(original);
+    }
+
+    @Test
+    void 크기가_다른_파일이_있으면_저장_명령_없이_RECEIPT_FAILED가_되고_원본을_보존한다() throws Exception {
+        repository.saveAll(List.of(order("I1", OrderStatus.RECEIVED)));
+        Files.writeString(ftpHome.resolve("홍길동_A001.txt"), "일부만", StandardCharsets.UTF_8);
+
+        useCase.uploadReceipts(10);
+
+        assertThat(status("A001")).isEqualTo("RECEIPT_FAILED");
+        assertThat(ftp.storCount()).isZero();
+        assertThat(Files.readString(ftpHome.resolve("홍길동_A001.txt"), StandardCharsets.UTF_8)).isEqualTo("일부만");
+    }
+
+    @Test
+    void 기동_러너가_RECEIPT_UPLOADING_주문을_복구한다() throws Exception {
+        repository.saveAll(List.of(order("I1", OrderStatus.RECEIVED)));
+        markUploading();
+
+        new ReceiptRecoveryRunner(useCase).run(null);
+
+        assertThat(status("A001")).isEqualTo("RECEIPT_UPLOADED");
+        assertThat(ftpHome.resolve("홍길동_A001.txt")).exists();
     }
 
     @Test

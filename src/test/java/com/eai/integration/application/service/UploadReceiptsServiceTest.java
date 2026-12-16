@@ -21,6 +21,7 @@ class UploadReceiptsServiceTest {
     final List<String> uploaded = new ArrayList<>();
     final List<String> failing = new ArrayList<>();
     ReceiptUploader.UploadResult result = ReceiptUploader.UploadResult.UPLOADED;
+    volatile OrderStatus failUpdateTo;
 
     final OrderRepository repository = new OrderRepository() {
         @Override
@@ -35,6 +36,9 @@ class UploadReceiptsServiceTest {
         @Override
         public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
             Order o = store.get(orderId);
+            if (to == failUpdateTo) {
+                throw new IllegalStateException("DB 장애");
+            }
             if (o.status() != from) {
                 return false;
             }
@@ -106,6 +110,45 @@ class UploadReceiptsServiceTest {
         assertThat(status("A002")).isEqualTo(OrderStatus.RECEIVED);
         assertThat(status("A003")).isEqualTo(OrderStatus.CUSTOMER_NOT_FOUND);
         assertThat(status("A004")).isEqualTo(OrderStatus.INVALID_ITEM);
+    }
+
+    @Test
+    void 배치는_이전에_남은_RECEIPT_UPLOADING_주문도_재시작_없이_마무리한다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+        put("A002", OrderStatus.RECEIVED);
+
+        service.uploadReceipts(10);
+
+        assertThat(status("A001")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
+        assertThat(status("A002")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
+    }
+
+    @Test
+    void 완료_갱신이_한_번_실패해도_다음_회차에_저장_없이_완료한다() {
+        put("A001", OrderStatus.RECEIVED);
+        failUpdateTo = OrderStatus.RECEIPT_UPLOADED;
+        result = ReceiptUploader.UploadResult.UPLOADED;
+
+        service.uploadReceipts(10);
+        assertThat(status("A001")).isEqualTo(OrderStatus.RECEIPT_UPLOADING);
+
+        failUpdateTo = null;
+        result = ReceiptUploader.UploadResult.ALREADY_EXISTS;
+        service.uploadReceipts(10);
+
+        assertThat(status("A001")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
+        assertThat(uploaded).hasSize(2);
+    }
+
+    @Test
+    void 선점에_실패한_주문은_업로드하지_않는다() {
+        put("A001", OrderStatus.RECEIVED);
+        failUpdateTo = OrderStatus.RECEIPT_UPLOADING;
+
+        service.uploadReceipts(10);
+
+        assertThat(uploaded).isEmpty();
+        assertThat(status("A001")).isEqualTo(OrderStatus.RECEIVED);
     }
 
     @Test
