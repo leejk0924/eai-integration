@@ -38,9 +38,13 @@
 `RECEIVED` → `RECEIPT_UPLOADING` → `RECEIPT_UPLOADED` → `SHIPPED`
 - 보류·오류: `CUSTOMER_NOT_FOUND`(HEADER 없음), `INVALID_ITEM`(필수값 누락), `RECEIPT_FAILED`, `SHIPMENT_FAILED`
 
+## 코드리뷰 (hc로 Codex에게 시킬 때)
+- `hc run`으로 Codex에게 PR 코드리뷰를 시키면 리뷰 문서를 프로젝트 루트의 `.chat/` 디렉터리에 PR마다 하나씩 남긴다. 파일명은 `.chat/review-pr{PR번호}.md`다.
+- `.chat/`은 `.gitignore` 대상이며 커밋하지 않는다. 리뷰 문서는 한글로 쓴다.
+
 ## 비밀 정보와 커밋 금지 파일
 - 접속 정보와 지원자 정보는 `.env`에 두고 커밋하지 않는다. 저장소에는 `.env.example`만 올린다.
-- `docs/assignment/`(과제 원본 이미지와 샘플 XML), `data/`, `logs/`는 `.gitignore` 대상이며 절대 커밋하지 않는다.
+- `docs/assignment/`(과제 원본 이미지와 샘플 XML), `data/`, `logs/`, `.chat/`은 `.gitignore` 대상이며 절대 커밋하지 않는다.
 
 ## 작업 흐름
 - GitHub 이슈를 티켓으로 쓴다. 이슈 하나를 여러 PR로 나눠 `gh stack`으로 쌓고, 아래부터 순서대로 squash merge 한다.
