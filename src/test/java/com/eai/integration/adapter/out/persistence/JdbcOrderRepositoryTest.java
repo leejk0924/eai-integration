@@ -110,6 +110,11 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 저장한_주문의_ORDER_ID를_입력_순서대로_돌려준다() {
+        assertThat(repository.saveAll(List.of(order("I1", "1000"), order("I2", "2000")))).containsExactly("A001", "A002");
+    }
+
+    @Test
     void 다른_APPLICANT_KEY의_주문은_채번에_영향을_주지_않는다() {
         jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('B005', 'OTHER_" + key + "', 'RECEIVED')").update();
 

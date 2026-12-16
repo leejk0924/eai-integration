@@ -7,7 +7,7 @@ import java.util.List;
 
 public interface OrderRepository {
 
-    void saveAll(List<NewOrder> orders);
+    List<String> saveAll(List<NewOrder> orders);
 
     List<Order> findByStatus(OrderStatus status, int limit);
 

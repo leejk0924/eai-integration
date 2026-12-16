@@ -25,7 +25,8 @@ class UploadReceiptsServiceTest {
 
     final OrderRepository repository = new OrderRepository() {
         @Override
-        public void saveAll(List<NewOrder> orders) {
+        public List<String> saveAll(List<NewOrder> orders) {
+            return List.of();
         }
 
         @Override
