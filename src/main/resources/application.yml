@@ -3,21 +3,10 @@ spring:
     name: eai-integration
   config:
     import: optional:file:.env[.properties]
-  datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+  profiles:
+    default: local
 
 eai:
-  applicant:
-    key: ${APPLICANT_KEY}
-    name: ${APPLICANT_NAME}
   tables:
     order: ORDER_TB
     shipment: SHIPMENT_TB
-  ftp:
-    host: ${FTP_HOST}
-    port: ${FTP_PORT:21}
-    username: ${FTP_USERNAME}
-    password: ${FTP_PASSWORD}
-    remote-dir: ${FTP_REMOTE_DIR}
