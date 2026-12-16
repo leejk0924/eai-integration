@@ -3,6 +3,7 @@ package com.eai.integration.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 class OrderIdTest {
@@ -20,6 +21,17 @@ class OrderIdTest {
     @Test
     void 숫자가_999면_다음_글자로_넘어간다() {
         assertThat(OrderId.next("A999")).isEqualTo("B001");
+    }
+
+    @Test
+    void 기본_로케일과_무관하게_ASCII_숫자로_발급한다() {
+        Locale original = Locale.getDefault(Locale.Category.FORMAT);
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"));
+        try {
+            assertThat(OrderId.next("A001")).isEqualTo("A002");
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, original);
+        }
     }
 
     @Test

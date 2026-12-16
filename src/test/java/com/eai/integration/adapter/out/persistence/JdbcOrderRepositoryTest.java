@@ -12,13 +12,16 @@ import com.eai.integration.domain.OrderStatus;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import javax.sql.DataSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,40 +39,42 @@ class JdbcOrderRepositoryTest {
     @Container
     static final OracleContainer ORACLE = new OracleContainer("gvenzl/oracle-free:23-slim-faststart");
 
-    @TempDir
-    Path dir;
-
     @Configuration
     @EnableTransactionManagement
     static class TransactionConfig {
     }
 
+    @TempDir
+    Path dir;
+
     AnnotationConfigApplicationContext context;
     JdbcClient jdbc;
     OrderRepository repository;
     OrderFileProcessor processor;
+    String key;
+
+    @BeforeAll
+    static void createSchema() throws Exception {
+        JdbcClient client = JdbcClient.create(new DriverManagerDataSource(ORACLE.getJdbcUrl(), ORACLE.getUsername(), ORACLE.getPassword()));
+        for (String sql : Files.readString(Path.of("docker/oracle/init/01-schema.sql")).split(";")) {
+            String stmt = sql.replaceAll("(?m)^--.*$", "").strip();
+            if (stmt.startsWith("CREATE TABLE ORDER_TB")) {
+                client.sql(stmt).update();
+            }
+        }
+    }
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
+        key = "K" + UUID.randomUUID().toString().substring(0, 8);
         context = new AnnotationConfigApplicationContext();
         context.registerBean(DataSource.class, () -> new DriverManagerDataSource(ORACLE.getJdbcUrl(), ORACLE.getUsername(), ORACLE.getPassword()));
         context.registerBean(PlatformTransactionManager.class, () -> new DataSourceTransactionManager(context.getBean(DataSource.class)));
         context.registerBean(JdbcClient.class, () -> JdbcClient.create(context.getBean(DataSource.class)));
-        context.registerBean(ApplicantProperties.class, () -> new ApplicantProperties("K", "이름"));
+        context.registerBean(ApplicantProperties.class, () -> new ApplicantProperties(key, "이름"));
         context.register(TransactionConfig.class, JdbcOrderRepository.class);
         context.refresh();
         jdbc = context.getBean(JdbcClient.class);
-        boolean exists = jdbc.sql("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = 'ORDER_TB'").query(Integer.class).single() > 0;
-        if (exists) {
-            jdbc.sql("DELETE FROM ORDER_TB").update();
-        } else {
-            for (String sql : Files.readString(Path.of("docker/oracle/init/01-schema.sql")).split(";")) {
-                String stmt = sql.replaceAll("(?m)^--.*$", "").strip();
-                if (stmt.startsWith("CREATE TABLE ORDER_TB")) {
-                    jdbc.sql(stmt).update();
-                }
-            }
-        }
         repository = context.getBean(OrderRepository.class);
         processor = new OrderFileProcessor(new XmlOrderFileParser(), repository);
     }
@@ -84,7 +89,16 @@ class JdbcOrderRepositoryTest {
     }
 
     private List<Map<String, Object>> rows() {
-        return jdbc.sql("SELECT ORDER_ID, STATUS FROM ORDER_TB ORDER BY ORDER_ID").query().listOfRows();
+        return jdbc.sql("SELECT * FROM ORDER_TB WHERE APPLICANT_KEY = :key ORDER BY ORDER_ID")
+                .param("key", key)
+                .query()
+                .listOfRows();
+    }
+
+    private Path write(String xml) throws Exception {
+        Path file = dir.resolve("order.xml");
+        Files.write(file, xml.getBytes(StandardCharsets.UTF_8));
+        return file;
     }
 
     @Test
@@ -97,21 +111,56 @@ class JdbcOrderRepositoryTest {
 
     @Test
     void 다른_APPLICANT_KEY의_주문은_채번에_영향을_주지_않는다() {
-        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('B005', 'OTHER', 'RECEIVED')").update();
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('B005', 'OTHER_" + key + "', 'RECEIVED')").update();
 
         repository.saveAll(List.of(order("I1", "1000")));
 
-        assertThat(jdbc.sql("SELECT ORDER_ID FROM ORDER_TB WHERE APPLICANT_KEY = 'K'").query(String.class).single()).isEqualTo("A001");
+        assertThat(rows()).extracting(r -> r.get("ORDER_ID")).containsExactly("A001");
     }
 
     @Test
     void 파일_하나가_실패하면_전체가_롤백된다() {
-        String tooLong = "9".repeat(101);
+        NewOrder broken = new NewOrder("U1", "I2", "김철수", "서울", "셔츠", "1000", null);
 
-        assertThatThrownBy(() -> repository.saveAll(List.of(order("I1", "1000"), order("I2", tooLong))))
+        assertThatThrownBy(() -> repository.saveAll(List.of(order("I1", "1000"), broken)))
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(rows()).isEmpty();
+    }
+
+    @Test
+    void 고객별_NAME과_ADDRESS를_각_주문에_저장한다() throws Exception {
+        processor.process(write("""
+                <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>셔츠</ITEM_NAME><PRICE>1000</PRICE></ITEM>
+                <HEADER><USER_ID>U2</USER_ID><NAME>이영희</NAME><ADDRESS>부산</ADDRESS></HEADER>
+                <ITEM><USER_ID>U2</USER_ID><ITEM_ID>I2</ITEM_ID><ITEM_NAME>바지</ITEM_NAME><PRICE>2000</PRICE></ITEM>
+                <HEADER><USER_ID>U1</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>
+                <ITEM><USER_ID>U9</USER_ID><ITEM_ID>I3</ITEM_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>3000</PRICE></ITEM>
+                """));
+
+        List<Map<String, Object>> rows = rows();
+        assertThat(rows).extracting(r -> r.get("USER_ID")).containsExactly("U1", "U2", "U9");
+        assertThat(rows).extracting(r -> r.get("NAME")).containsExactly("김철수", "이영희", null);
+        assertThat(rows).extracting(r -> r.get("ADDRESS")).containsExactly("서울", "부산", null);
+        assertThat(rows).extracting(r -> r.get("ITEM_ID")).containsExactly("I1", "I2", "I3");
+        assertThat(rows).extracting(r -> r.get("ITEM_NAME")).containsExactly("셔츠", "바지", "모자");
+        assertThat(rows).extracting(r -> r.get("PRICE")).containsExactly("1000", "2000", "3000");
+        assertThat(rows).extracting(r -> r.get("STATUS")).containsExactly("RECEIVED", "RECEIVED", "CUSTOMER_NOT_FOUND");
+    }
+
+    @Test
+    void 컬럼_길이를_넘는_값은_줄여서_저장하고_파일_전체를_저장한다() throws Exception {
+        String longName = "가".repeat(60);
+        processor.process(write("""
+                <HEADER><USER_ID>U1</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>
+                <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>%s</ITEM_NAME><PRICE>1000</PRICE></ITEM>
+                <ITEM><USER_ID>U1</USER_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>%s</PRICE></ITEM>
+                """.formatted(longName, "a".repeat(150))));
+
+        List<Map<String, Object>> rows = rows();
+        assertThat(rows).extracting(r -> r.get("STATUS")).containsExactly("RECEIVED", "INVALID_ITEM");
+        assertThat((String) rows.get(0).get("ITEM_NAME")).endsWith("...").startsWith("가가가");
+        assertThat((String) rows.get(1).get("PRICE")).endsWith("...");
     }
 
     @Test
@@ -124,12 +173,10 @@ class JdbcOrderRepositoryTest {
             xml.append("<ITEM><USER_ID>U9</USER_ID><ITEM_ID>X%d</ITEM_ID><ITEM_NAME>바지</ITEM_NAME><PRICE>2000</PRICE></ITEM>".formatted(i));
         }
         xml.append("<ITEM><USER_ID>U1</USER_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>500</PRICE></ITEM>");
-        Path file = dir.resolve("order.xml");
-        Files.write(file, xml.toString().getBytes(StandardCharsets.UTF_8));
 
-        processor.process(file);
+        processor.process(write(xml.toString()));
 
-        Map<String, Long> counts = new java.util.HashMap<>();
+        Map<String, Long> counts = new HashMap<>();
         rows().forEach(r -> counts.merge((String) r.get("STATUS"), 1L, Long::sum));
         assertThat(counts).containsEntry("RECEIVED", 63L).containsEntry("CUSTOMER_NOT_FOUND", 7L).containsEntry("INVALID_ITEM", 1L);
         assertThat(rows().get(70).get("ORDER_ID")).isEqualTo("A071");

@@ -1,5 +1,7 @@
 package com.eai.integration.domain;
 
+import java.util.Locale;
+
 public final class OrderId {
 
     private static final int MAX_NUMBER = 999;
@@ -23,6 +25,6 @@ public final class OrderId {
     }
 
     private static String format(char letter, int number) {
-        return "%c%03d".formatted(letter, number);
+        return String.format(Locale.ROOT, "%c%03d", letter, number);
     }
 }
