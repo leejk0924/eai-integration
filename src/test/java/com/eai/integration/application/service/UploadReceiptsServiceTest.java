@@ -2,6 +2,7 @@ package com.eai.integration.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.port.out.ReceiptUploadException;
 import com.eai.integration.application.port.out.ReceiptUploader;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 class UploadReceiptsServiceTest {
 
     final Map<String, Order> store = new LinkedHashMap<>();
+    final List<Notice> notices = new ArrayList<>();
     final List<String> uploaded = new ArrayList<>();
     final List<String> failing = new ArrayList<>();
     ReceiptUploader.UploadResult result = ReceiptUploader.UploadResult.UPLOADED;
@@ -70,7 +72,7 @@ class UploadReceiptsServiceTest {
         return result;
     };
 
-    final UploadReceiptsService service = new UploadReceiptsService(repository, uploader, "홍길동");
+    final UploadReceiptsService service = new UploadReceiptsService(repository, uploader, "홍길동", notices::add);
 
     void put(String id, OrderStatus status) {
         store.put(id, new Order(id, "U1", "I1", "김철수", "서울", "셔츠", "1000", status));
@@ -285,5 +287,39 @@ class UploadReceiptsServiceTest {
             assertThat(capture.messages()).hasSize(1);
             assertThat(field(capture.messages().get(0), "result")).isEqualTo("failed");
         }
+    }
+
+    @Test
+    void 한_회차의_업로드_실패는_모아서_한_번만_알린다() {
+        put("A001", OrderStatus.RECEIVED);
+        put("A002", OrderStatus.RECEIVED);
+        put("A003", OrderStatus.RECEIVED);
+        failing.add("홍길동_A001.txt");
+        failing.add("홍길동_A003.txt");
+
+        service.uploadReceipts(10);
+
+        assertThat(notices).hasSize(1);
+        assertThat(notices.get(0).title()).isEqualTo("영수증 업로드 실패 2건");
+        assertThat(notices.get(0).lines()).containsExactly("orderId=A001", "orderId=A003");
+    }
+
+    @Test
+    void 실패가_없으면_알리지_않는다() {
+        put("A001", OrderStatus.RECEIVED);
+
+        service.uploadReceipts(10);
+
+        assertThat(notices).isEmpty();
+    }
+
+    @Test
+    void 기동_복구의_업로드_실패도_알린다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+        failing.add("홍길동_A001.txt");
+
+        service.recoverUploading();
+
+        assertThat(notices).extracting(Notice::title).containsExactly("영수증 업로드 실패 1건");
     }
 }

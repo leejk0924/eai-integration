@@ -1,8 +1,11 @@
 package com.eai.integration.application.service;
 
 import com.eai.integration.application.port.in.ProcessOrderFileUseCase;
+import com.eai.integration.application.port.out.AdminNotifier;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderFileStorage;
 import com.eai.integration.domain.FileStage;
+import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -17,6 +20,7 @@ public class ProcessOrderFileService implements ProcessOrderFileUseCase {
 
     private final OrderFileStorage storage;
     private final OrderFileProcessor processor;
+    private final AdminNotifier notifier;
 
     @Override
     public void process(String fileId) {
@@ -28,6 +32,7 @@ public class ProcessOrderFileService implements ProcessOrderFileUseCase {
         } catch (RuntimeException e) {
             log.error(StageLog.failure(fileId, "process", name(FileStage.PROCESSING), name(FileStage.PROCESSING), e), e);
             move(fileId, "fail-processing", FileStage.PROCESSING, FileStage.ERROR);
+            notifier.notify(new Notice("주문 파일 처리 실패", List.of("fileId=" + fileId, "error=" + e)));
             return;
         }
         move(fileId, "complete-processing", FileStage.PROCESSING, FileStage.DONE);

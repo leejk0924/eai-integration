@@ -24,6 +24,9 @@ eai:
     shipment:
       interval: ${SHIPMENT_BATCH_INTERVAL:30s}
       size: ${SHIPMENT_BATCH_SIZE:50}
+  notify:
+    slack:
+      webhook-url: ${SLACK_WEBHOOK_URL:}
   tables:
     order: ORDER_TB
     shipment: SHIPMENT_TB

@@ -1,10 +1,14 @@
 package com.eai.integration.application.service;
 
+import com.eai.integration.application.port.out.AdminNotifier;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderFileParser;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.OrderAssembler;
+import com.eai.integration.domain.OrderStatus;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -21,12 +25,21 @@ public class OrderFileProcessor {
 
     private final OrderFileParser parser;
     private final OrderRepository repository;
+    private final AdminNotifier notifier;
 
     public void process(String fileId, Path file) {
         List<NewOrder> orders = OrderAssembler.assemble(parser.parse(file));
         List<String> orderIds = repository.saveAll(orders);
+        List<String> held = new ArrayList<>();
         for (int i = 0; i < orderIds.size(); i++) {
-            log.info(StageLog.success(fileId, orderIds.get(i), SAVE_STEP, NEW, orders.get(i).status().name()));
+            OrderStatus status = orders.get(i).status();
+            log.info(StageLog.success(fileId, orderIds.get(i), SAVE_STEP, NEW, status.name()));
+            if (status == OrderStatus.CUSTOMER_NOT_FOUND || status == OrderStatus.INVALID_ITEM) {
+                held.add("orderId=" + orderIds.get(i) + " status=" + status);
+            }
+        }
+        if (!held.isEmpty()) {
+            notifier.notify(new Notice("보류·제외 주문 " + held.size() + "건 (fileId=" + fileId + ")", held));
         }
     }
 }

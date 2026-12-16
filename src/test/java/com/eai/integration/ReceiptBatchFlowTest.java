@@ -82,7 +82,7 @@ class ReceiptBatchFlowTest {
         context.refresh();
         jdbc = context.getBean(JdbcClient.class);
         repository = context.getBean(OrderRepository.class);
-        useCase = new UploadReceiptsService(repository, new FtpReceiptUploader(new FtpProperties("localhost", ftp.port(), "accounting", "accounting", "/")), "홍길동");
+        useCase = new UploadReceiptsService(repository, new FtpReceiptUploader(new FtpProperties("localhost", ftp.port(), "accounting", "accounting", "/")), "홍길동", notice -> {});
     }
 
     @AfterEach

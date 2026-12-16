@@ -9,6 +9,8 @@ import com.eai.integration.adapter.in.web.OrderController;
 import com.eai.integration.adapter.out.event.SpringOrderFileEventPublisher;
 import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
 import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.application.port.out.AdminNotifier;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.service.OrderFileProcessor;
 import com.eai.integration.application.service.ProcessOrderFileService;
 import com.eai.integration.application.service.ReceiveOrderFileService;
@@ -21,6 +23,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -39,11 +43,12 @@ class OrderFileAsyncFlowTest {
     AnnotationConfigApplicationContext context;
 
     final CountDownLatch release = new CountDownLatch(1);
+    final List<Notice> notices = new CopyOnWriteArrayList<>();
 
     class ControlledProcessor extends OrderFileProcessor {
 
         ControlledProcessor() {
-            super(null, null);
+            super(null, null, null);
         }
 
 
@@ -100,6 +105,7 @@ class OrderFileAsyncFlowTest {
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=1").applyTo(context);
         context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
+        context.registerBean(AdminNotifier.class, () -> notices::add);
         context.register(AsyncConfig.class, OrderFileEventListener.class, OrderController.class, ReceiveOrderFileService.class,
                 ProcessOrderFileService.class, SpringOrderFileEventPublisher.class, XmlWellFormedValidator.class);
         context.refresh();
@@ -210,6 +216,9 @@ class OrderFileAsyncFlowTest {
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(file("error", fileId)).exists());
         assertThat(count("done")).isZero();
         assertThat(count("processing")).isZero();
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(notices).hasSize(1));
+        assertThat(notices.get(0).title()).isEqualTo("주문 파일 처리 실패");
+        assertThat(notices.get(0).lines()).contains("fileId=" + fileId);
     }
 
     @Test

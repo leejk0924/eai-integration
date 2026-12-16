@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderFileEventPublisher;
 import com.eai.integration.application.port.out.OrderFileStorage;
 import com.eai.integration.application.port.out.OrderQueueFullException;
@@ -60,6 +61,8 @@ class RecoverOrderFilesServiceTest {
 
     FakeStorage storage = new FakeStorage();
 
+    List<Notice> notices = new ArrayList<>();
+
     ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
     @BeforeEach
@@ -74,7 +77,7 @@ class RecoverOrderFilesServiceTest {
     }
 
     private RecoverOrderFilesService recovery(OrderFileEventPublisher publisher, Duration maxWait) {
-        return new RecoverOrderFilesService(storage, publisher, Duration.ofMillis(10), maxWait);
+        return new RecoverOrderFilesService(storage, publisher, Duration.ofMillis(10), maxWait, notices::add);
     }
 
     @Test
@@ -151,6 +154,7 @@ class RecoverOrderFilesServiceTest {
 
         assertThat(storage.list(FileStage.INBOX)).containsExactly("a");
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains("queue-full-timeout"));
+        assertThat(notices).extracting(Notice::title).containsExactly("기동 복구 중단: inbox 파일 1건 미처리");
     }
 
     @Test
@@ -165,5 +169,8 @@ class RecoverOrderFilesServiceTest {
         assertThat(published).isEmpty();
         assertThat(storage.list(FileStage.PROCESSING)).containsExactly("p");
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("fileId=p "));
+        assertThat(notices).hasSize(1);
+        assertThat(notices.get(0).title()).isEqualTo("processing에 남은 파일 1건 확인 필요");
+        assertThat(notices.get(0).lines()).containsExactly("fileId=p");
     }
 }

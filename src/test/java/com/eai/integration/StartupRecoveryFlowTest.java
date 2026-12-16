@@ -12,6 +12,7 @@ import com.eai.integration.adapter.in.startup.StartupRecoveryRunner;
 import com.eai.integration.adapter.out.event.SpringOrderFileEventPublisher;
 import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
 import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.application.port.out.AdminNotifier;
 import com.eai.integration.application.service.OrderFileProcessor;
 import com.eai.integration.application.service.ProcessOrderFileService;
 import com.eai.integration.application.service.RecoverOrderFilesService;
@@ -74,7 +75,7 @@ class StartupRecoveryFlowTest {
             put("inbox", "f" + i + ".xml", 1000L * (8 - i));
         }
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
-        OrderFileProcessor processor = new OrderFileProcessor(null, null) {
+        OrderFileProcessor processor = new OrderFileProcessor(null, null, null) {
             @Override
             public void process(String fileId, Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));
@@ -89,6 +90,7 @@ class StartupRecoveryFlowTest {
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=1").applyTo(context);
         context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
+        context.registerBean(AdminNotifier.class, () -> notice -> {});
         context.register(AsyncConfig.class, RecoveryConfig.class, OrderFileEventListener.class, ProcessOrderFileService.class,
                 SpringOrderFileEventPublisher.class, StartupRecoveryRunner.class);
         context.refresh();
@@ -104,7 +106,7 @@ class StartupRecoveryFlowTest {
     void 복구_중_들어온_새_파일은_한_번만_처리한다() throws Exception {
         put("inbox", "old.xml", 1000);
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
-        OrderFileProcessor processor = new OrderFileProcessor(null, null) {
+        OrderFileProcessor processor = new OrderFileProcessor(null, null, null) {
             @Override
             public void process(String fileId, Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));
@@ -114,6 +116,7 @@ class StartupRecoveryFlowTest {
         TestPropertyValues.of("eai.executor.threads=1", "eai.executor.queue-capacity=5").applyTo(context);
         context.registerBean(OrderFileStorage.class, () -> store);
         context.registerBean(OrderFileProcessor.class, () -> processor);
+        context.registerBean(AdminNotifier.class, () -> notice -> {});
         context.register(AsyncConfig.class, RecoveryConfig.class, OrderFileEventListener.class, ProcessOrderFileService.class,
                 SpringOrderFileEventPublisher.class, StartupRecoveryRunner.class);
         context.refresh();

@@ -72,7 +72,7 @@ class ShipmentBatchFlowTest {
         context.refresh();
         jdbc = context.getBean(JdbcClient.class);
         orders = context.getBean(OrderRepository.class);
-        useCase = new RegisterShipmentsService(orders, context.getBean(ShipmentRepository.class));
+        useCase = new RegisterShipmentsService(orders, context.getBean(ShipmentRepository.class), notice -> {});
     }
 
     @AfterEach
@@ -114,7 +114,7 @@ class ShipmentBatchFlowTest {
                 ? new Order(o.orderId(), o.userId(), "I".repeat(101), o.name(), o.address(), o.itemName(), o.price(), o.status())
                 : o);
 
-        new RegisterShipmentsService(orders, oversizedFirst).registerShipments(10);
+        new RegisterShipmentsService(orders, oversizedFirst, notice -> {}).registerShipments(10);
 
         assertThat(status("A001")).isEqualTo("SHIPMENT_FAILED");
         assertThat(status("A002")).isEqualTo("SHIPPED");

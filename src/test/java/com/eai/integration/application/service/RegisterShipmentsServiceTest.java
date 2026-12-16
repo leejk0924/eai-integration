@@ -2,6 +2,7 @@ package com.eai.integration.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.port.out.ShipmentRepository;
 import com.eai.integration.domain.NewOrder;
@@ -19,6 +20,7 @@ class RegisterShipmentsServiceTest {
     final Map<String, Order> store = new LinkedHashMap<>();
     final List<String> registered = new ArrayList<>();
     final List<String> failing = new ArrayList<>();
+    final List<Notice> notices = new ArrayList<>();
     volatile OrderStatus failUpdateTo;
 
     final OrderRepository orders = new OrderRepository() {
@@ -68,7 +70,7 @@ class RegisterShipmentsServiceTest {
         return true;
     };
 
-    final RegisterShipmentsService service = new RegisterShipmentsService(orders, shipments);
+    final RegisterShipmentsService service = new RegisterShipmentsService(orders, shipments, notices::add);
 
     void put(String id, OrderStatus status) {
         store.put(id, new Order(id, "U1", "I1", "김철수", "서울", "셔츠", "1000", status));
@@ -131,5 +133,29 @@ class RegisterShipmentsServiceTest {
         assertThat(status("A002")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
         assertThat(status("A003")).isEqualTo(OrderStatus.RECEIVED);
         assertThat(status("A004")).isEqualTo(OrderStatus.SHIPMENT_FAILED);
+    }
+
+    @Test
+    void 한_회차의_등록_실패는_모아서_한_번만_알린다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADED);
+        put("A002", OrderStatus.RECEIPT_UPLOADED);
+        put("A003", OrderStatus.RECEIPT_UPLOADED);
+        failing.add("A001");
+        failing.add("A003");
+
+        service.registerShipments(10);
+
+        assertThat(notices).hasSize(1);
+        assertThat(notices.get(0).title()).isEqualTo("배송 등록 실패 2건");
+        assertThat(notices.get(0).lines()).containsExactly("orderId=A001", "orderId=A003");
+    }
+
+    @Test
+    void 실패가_없으면_알리지_않는다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADED);
+
+        service.registerShipments(10);
+
+        assertThat(notices).isEmpty();
     }
 }
