@@ -7,6 +7,7 @@ spring:
     default: local
 
 eai:
+  time-zone: ${TIME_ZONE:Asia/Seoul}
   executor:
     threads: ${EXECUTOR_THREADS:1}
     queue-capacity: ${EXECUTOR_QUEUE_CAPACITY:3}

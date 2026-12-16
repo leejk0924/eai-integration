@@ -16,7 +16,7 @@
   3. 성공 또는 이미 존재하면 `RECEIPT_UPLOADED`, 예외면 `RECEIPT_FAILED`
 - 한 주문의 실패는 다른 주문 처리를 막지 않는다. 단계마다 JSON 로그(ADR-0003)를 남긴다.
 - `RECEIPT_UPLOADING`에 남은 주문은 같은 업로드를 다시 실행한다. 기동 시 한 번, 그리고 매 배치 회차의 시작에 실행한다. 서비스 메서드가 직렬화되어 있어 회차 시작에 보이는 `RECEIPT_UPLOADING`은 진행 중이 아니라 잔류(업로드 후 DB 갱신 실패 등)다. 업로드 전 목록 확인이 있어 FTP에 이미 올라간 파일은 중복 없이 완료 처리된다.
-- 배치는 `SchedulingConfigurer`의 동적 `Trigger`로 실행한다. 다음 실행 시각은 직전 실행 종료 시각에 현재 시간대의 간격을 더해 구하고, 처리 건수도 현재 시간대의 값을 쓴다. 기본 간격과 건수는 `eai.batch.receipt.interval`, `size`, 시간대별 값은 `bands`(from, to, interval, size)로 바꾸며 자정을 넘는 시간대도 허용한다. 시간대는 from과 to가 모두 있고 서로 달라야 하며 간격과 건수가 유효해야 하고, 아니면 기동 시 설정 오류로 중단한다.
+- 배치는 `SchedulingConfigurer`의 동적 `Trigger`로 실행한다. 다음 실행 시각은 직전 실행 종료 시각에 현재 시간대의 간격을 더해 구하고, 처리 건수도 현재 시간대의 값을 쓴다. 기본 간격과 건수는 `eai.batch.receipt.interval`, `size`, 시간대별 값은 `bands`(from, to, interval, size)로 바꾸며 자정을 넘는 시간대도 허용한다. 시간대 판정은 JVM 기본값이 아니라 `eai.time-zone`(`TIME_ZONE`, 기본 `Asia/Seoul`)의 `Clock`을 쓴다. UTC로 도는 컨테이너에서도 설정이 어긋나지 않게 하기 위해서다. 시간대는 from과 to가 모두 있고 서로 달라야 하며 간격과 건수가 유효해야 하고, 아니면 기동 시 설정 오류로 중단한다.
 - 서비스 메서드는 `synchronized`로 직렬화해 기동 복구와 배치가 같은 주문을 동시에 다루지 않게 한다(단일 인스턴스 가정, ADR-0005).
 
 ## 결과

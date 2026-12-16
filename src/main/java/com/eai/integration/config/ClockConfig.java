@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 public class ClockConfig {
 
     @Bean
-    public Clock clock() {
-        return Clock.systemDefaultZone();
+    public Clock clock(TimeProperties properties) {
+        return Clock.system(properties.timeZone());
     }
 }
