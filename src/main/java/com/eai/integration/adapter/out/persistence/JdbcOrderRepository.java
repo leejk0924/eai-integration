@@ -3,7 +3,9 @@ package com.eai.integration.adapter.out.persistence;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.config.ApplicantProperties;
 import com.eai.integration.domain.NewOrder;
+import com.eai.integration.domain.ColumnValue;
 import com.eai.integration.domain.Order;
+import com.eai.integration.domain.OrderHeader;
 import com.eai.integration.domain.OrderId;
 import com.eai.integration.domain.OrderStatus;
 import java.sql.ResultSet;
@@ -94,6 +96,37 @@ public class JdbcOrderRepository implements OrderRepository {
                 .param("key", applicantKey)
                 .param("from", from.name())
                 .update() == 1;
+    }
+
+    @Override
+    @Transactional
+    public List<String> resolveCustomer(OrderHeader header) {
+        List<String> orderIds = jdbc.sql("""
+                        SELECT ORDER_ID FROM ORDER_TB
+                        WHERE APPLICANT_KEY = :key AND USER_ID = :userId AND STATUS = :status
+                        ORDER BY ORDER_ID""")
+                .param("key", applicantKey)
+                .param("userId", header.userId())
+                .param("status", OrderStatus.CUSTOMER_NOT_FOUND.name())
+                .query(String.class)
+                .list();
+        List<String> resolved = new ArrayList<>();
+        for (String orderId : orderIds) {
+            int updated = jdbc.sql("""
+                            UPDATE ORDER_TB SET NAME = :name, ADDRESS = :address, STATUS = :to
+                            WHERE ORDER_ID = :orderId AND APPLICANT_KEY = :key AND STATUS = :from""")
+                    .param("name", ColumnValue.fit(header.name()))
+                    .param("address", ColumnValue.fit(header.address()))
+                    .param("to", OrderStatus.RECEIVED.name())
+                    .param("orderId", orderId)
+                    .param("key", applicantKey)
+                    .param("from", OrderStatus.CUSTOMER_NOT_FOUND.name())
+                    .update();
+            if (updated == 1) {
+                resolved.add(orderId);
+            }
+        }
+        return resolved;
     }
 
     private static Order toOrder(ResultSet rs, int rowNum) throws SQLException {

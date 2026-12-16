@@ -7,6 +7,7 @@ import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.port.out.ShipmentRepository;
 import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.Order;
+import com.eai.integration.domain.OrderHeader;
 import com.eai.integration.domain.OrderStatus;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,14 @@ class RegisterShipmentsServiceTest {
         @Override
         public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
             return store.values().stream().filter(o -> o.status() == status && o.orderId().compareTo(afterOrderId) > 0).limit(limit).toList();
+        }
+
+        @Override
+
+        public List<String> resolveCustomer(OrderHeader header) {
+
+            return List.of();
+
         }
 
         @Override

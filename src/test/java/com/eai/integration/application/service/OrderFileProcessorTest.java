@@ -42,6 +42,14 @@ class OrderFileProcessorTest {
         }
 
         @Override
+
+        public List<String> resolveCustomer(OrderHeader header) {
+
+            return List.of();
+
+        }
+
+        @Override
         public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
             return false;
         }
@@ -84,6 +92,14 @@ class OrderFileProcessorTest {
             }
 
             @Override
+
+            public List<String> resolveCustomer(OrderHeader header) {
+
+                return List.of();
+
+            }
+
+            @Override
             public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
                 return false;
             }
@@ -123,6 +139,14 @@ class OrderFileProcessorTest {
             @Override
             public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
                 return List.of();
+            }
+
+            @Override
+
+            public List<String> resolveCustomer(OrderHeader header) {
+
+                return List.of();
+
             }
 
             @Override

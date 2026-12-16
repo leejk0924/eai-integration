@@ -231,6 +231,35 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 나중에_HEADER가_들어오면_CUSTOMER_NOT_FOUND_주문을_RECEIVED로_바꾸고_고객정보를_채운다() throws Exception {
+        processor.process("first", write("<ITEM><USER_ID>USER16</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>셔츠</ITEM_NAME><PRICE>1000</PRICE></ITEM>"
+                + "<ITEM><USER_ID>USER17</USER_ID><ITEM_ID>I2</ITEM_ID><ITEM_NAME>바지</ITEM_NAME><PRICE>2000</PRICE></ITEM>"
+                + "<ITEM><USER_ID>USER16</USER_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>500</PRICE></ITEM>"));
+        assertThat(rows()).extracting(r -> r.get("STATUS")).containsExactly("CUSTOMER_NOT_FOUND", "CUSTOMER_NOT_FOUND", "INVALID_ITEM");
+
+        try (LogCapture capture = new LogCapture(OrderFileProcessor.class)) {
+            processor.process("second", write("<HEADER><USER_ID>USER16</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>"));
+
+            assertThat(capture.messages()).containsExactly(StageLog.success("second", "A001", "resolve-customer", "CUSTOMER_NOT_FOUND", "RECEIVED"));
+        }
+
+        List<Map<String, Object>> rows = rows();
+        assertThat(rows).extracting(r -> r.get("STATUS")).containsExactly("RECEIVED", "CUSTOMER_NOT_FOUND", "INVALID_ITEM");
+        assertThat(rows.get(0)).containsEntry("NAME", "김철수").containsEntry("ADDRESS", "서울");
+        assertThat(rows.get(1).get("NAME")).isNull();
+    }
+
+    @Test
+    void 다른_지원자의_CUSTOMER_NOT_FOUND_주문은_바꾸지_않는다() throws Exception {
+        String other = "OTHER_" + key;
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, USER_ID, STATUS) VALUES ('A001', '" + other + "', 'USER16', 'CUSTOMER_NOT_FOUND')").update();
+
+        processor.process("second", write("<HEADER><USER_ID>USER16</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>"));
+
+        assertThat(statusOf("A001", other)).isEqualTo("CUSTOMER_NOT_FOUND");
+    }
+
+    @Test
     void 파일을_처리하면_RECEIVED_CUSTOMER_NOT_FOUND_INVALID_ITEM으로_저장한다() throws Exception {
         StringBuilder xml = new StringBuilder("<HEADER><USER_ID>U1</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>");
         for (int i = 0; i < 63; i++) {
