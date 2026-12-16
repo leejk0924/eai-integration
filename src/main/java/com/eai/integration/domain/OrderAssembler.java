@@ -3,11 +3,8 @@ package com.eai.integration.domain;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 public final class OrderAssembler {
-
-    private static final Pattern NUMBER = Pattern.compile("\\d+");
 
     private OrderAssembler() {
     }
@@ -19,19 +16,6 @@ public final class OrderAssembler {
                 headers.putIfAbsent(header.userId(), header);
             }
         }
-        return file.items().stream().map(item -> assemble(item, headers.get(item.userId()))).toList();
-    }
-
-    private static NewOrder assemble(OrderItem item, OrderHeader header) {
-        String name = header == null ? null : header.name();
-        String address = header == null ? null : header.address();
-        return new NewOrder(item.userId(), item.itemId(), name, address, item.itemName(), item.price(), statusOf(item, header));
-    }
-
-    private static OrderStatus statusOf(OrderItem item, OrderHeader header) {
-        if (item.itemId() == null || item.itemName() == null || item.price() == null || !NUMBER.matcher(item.price()).matches()) {
-            return OrderStatus.INVALID_ITEM;
-        }
-        return header == null ? OrderStatus.CUSTOMER_NOT_FOUND : OrderStatus.RECEIVED;
+        return file.items().stream().map(item -> NewOrder.from(item, headers.get(item.userId()))).toList();
     }
 }

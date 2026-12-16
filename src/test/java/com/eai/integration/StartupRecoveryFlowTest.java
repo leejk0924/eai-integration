@@ -74,7 +74,7 @@ class StartupRecoveryFlowTest {
             put("inbox", "f" + i + ".xml", 1000L * (8 - i));
         }
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
-        OrderFileProcessor processor = new OrderFileProcessor() {
+        OrderFileProcessor processor = new OrderFileProcessor(null, null) {
             @Override
             public void process(Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));
@@ -104,7 +104,7 @@ class StartupRecoveryFlowTest {
     void 복구_중_들어온_새_파일은_한_번만_처리한다() throws Exception {
         put("inbox", "old.xml", 1000);
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
-        OrderFileProcessor processor = new OrderFileProcessor() {
+        OrderFileProcessor processor = new OrderFileProcessor(null, null) {
             @Override
             public void process(Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));

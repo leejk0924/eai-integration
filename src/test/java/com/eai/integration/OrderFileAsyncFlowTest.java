@@ -42,6 +42,11 @@ class OrderFileAsyncFlowTest {
 
     class ControlledProcessor extends OrderFileProcessor {
 
+        ControlledProcessor() {
+            super(null, null);
+        }
+
+
         volatile boolean fail;
 
         @Override
