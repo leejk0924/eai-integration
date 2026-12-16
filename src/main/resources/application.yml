@@ -5,8 +5,6 @@ spring:
     scheduling:
       pool:
         size: ${SCHEDULER_THREADS:2}
-  config:
-    import: optional:file:.env[.properties]
   profiles:
     default: local
 
