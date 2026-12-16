@@ -2,6 +2,7 @@ package com.eai.integration.receive;
 
 import com.eai.integration.receive.OrderFileStore.Stage;
 import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -9,17 +10,13 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class OrderFileListener {
 
     private static final Logger log = LoggerFactory.getLogger(OrderFileListener.class);
 
     private final OrderFileStore store;
     private final OrderFileProcessor processor;
-
-    public OrderFileListener(OrderFileStore store, OrderFileProcessor processor) {
-        this.store = store;
-        this.processor = processor;
-    }
 
     @Async(AsyncConfig.ORDER_EXECUTOR)
     @EventListener
