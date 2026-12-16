@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 
@@ -16,8 +18,15 @@ class DotEnvEnvironmentPostProcessorTest {
     @TempDir
     Path dir;
 
-    private StandardEnvironment process(Path envFile) {
+    private static StandardEnvironment isolatedEnvironment() {
         StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+        return environment;
+    }
+
+    private StandardEnvironment process(Path envFile) {
+        StandardEnvironment environment = isolatedEnvironment();
         new DotEnvEnvironmentPostProcessor(envFile).postProcessEnvironment(environment, null);
         return environment;
     }
@@ -41,10 +50,16 @@ class DotEnvEnvironmentPostProcessorTest {
     }
 
     @Test
+    void spring_factories에_후처리기가_등록되어_있다() {
+        assertThat(SpringFactoriesLoader.loadFactoryNames(EnvironmentPostProcessor.class, getClass().getClassLoader()))
+                .contains(DotEnvEnvironmentPostProcessor.class.getName());
+    }
+
+    @Test
     void 환경변수가_env_파일보다_우선한다() throws Exception {
         Path file = dir.resolve(".env");
         Files.writeString(file, "DB_USERNAME=file\n", StandardCharsets.UTF_8);
-        StandardEnvironment environment = new StandardEnvironment();
+        StandardEnvironment environment = isolatedEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("os", Map.of("DB_USERNAME", "os")));
 
         new DotEnvEnvironmentPostProcessor(file).postProcessEnvironment(environment, null);
