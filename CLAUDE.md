@@ -10,7 +10,7 @@
 - 필요한 라이브러리만 의존성에 넣는다. 기능마다 최소로 쓰고, 불필요한 플랫폼·부가 기능은 추가하지 않는다. Lombok은 생성자 주입용 `@RequiredArgsConstructor`로만 쓴다(ADR-0008).
 
 ## 명령어
-- 로컬 인프라: `docker compose up -d` (Oracle Free, FTP)
+- 로컬 인프라: `docker compose up -d` (Oracle Free, FTP). 로컬 DB를 초기화할 때(`docker compose down -v`)는 `data/ftp`도 함께 비운다(ADR-0010)
 - 실행: `./gradlew bootRun`
 - 테스트: `./gradlew test` (Docker 필요)
 - 프로필: 기본은 `local`(docker compose 기본값 사용), 운영은 `SPRING_PROFILES_ACTIVE=prod`(접속 정보를 환경변수나 `.env`로 모두 받는다)

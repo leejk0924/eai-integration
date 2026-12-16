@@ -124,6 +124,34 @@ class UploadReceiptsServiceTest {
     }
 
     @Test
+    void 잔류_주문도_회차_건수_안에서_처리하고_남는_건수만_신규에_쓴다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+        put("A002", OrderStatus.RECEIPT_UPLOADING);
+        put("A003", OrderStatus.RECEIPT_UPLOADING);
+        put("A004", OrderStatus.RECEIVED);
+        put("A005", OrderStatus.RECEIVED);
+
+        service.uploadReceipts(4);
+
+        assertThat(uploaded).hasSize(4);
+        assertThat(status("A004")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
+        assertThat(status("A005")).isEqualTo(OrderStatus.RECEIVED);
+    }
+
+    @Test
+    void 잔류_주문이_건수보다_많으면_신규_주문은_다음_회차로_넘긴다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+        put("A002", OrderStatus.RECEIPT_UPLOADING);
+        put("A003", OrderStatus.RECEIVED);
+
+        service.uploadReceipts(1);
+
+        assertThat(uploaded).hasSize(1);
+        assertThat(status("A002")).isEqualTo(OrderStatus.RECEIPT_UPLOADING);
+        assertThat(status("A003")).isEqualTo(OrderStatus.RECEIVED);
+    }
+
+    @Test
     void 완료_갱신이_한_번_실패해도_다음_회차에_저장_없이_완료한다() {
         put("A001", OrderStatus.RECEIVED);
         failUpdateTo = OrderStatus.RECEIPT_UPLOADED;

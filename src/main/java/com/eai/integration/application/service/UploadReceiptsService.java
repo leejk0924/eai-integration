@@ -7,6 +7,7 @@ import com.eai.integration.application.port.out.ReceiptUploader.UploadResult;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
 import com.eai.integration.domain.Receipt;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,8 +25,13 @@ public class UploadReceiptsService implements UploadReceiptsUseCase {
 
     @Override
     public synchronized void uploadReceipts(int limit) {
-        recoverUploading();
-        for (Order order : orders.findByStatus(OrderStatus.RECEIVED, limit)) {
+        List<Order> stuck = orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, limit);
+        stuck.forEach(this::upload);
+        int remaining = limit - stuck.size();
+        if (remaining <= 0) {
+            return;
+        }
+        for (Order order : orders.findByStatus(OrderStatus.RECEIVED, remaining)) {
             if (transition(order, OrderStatus.RECEIVED, OrderStatus.RECEIPT_UPLOADING, CLAIM_STEP)) {
                 upload(order);
             }
