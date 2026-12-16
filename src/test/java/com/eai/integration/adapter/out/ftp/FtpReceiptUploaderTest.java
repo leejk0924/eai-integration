@@ -9,17 +9,10 @@ import com.eai.integration.config.FtpProperties;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
 import com.eai.integration.domain.Receipt;
-import java.net.ServerSocket;
+import com.eai.integration.support.FtpTestServer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import org.apache.ftpserver.FtpServer;
-import org.apache.ftpserver.FtpServerFactory;
-import org.apache.ftpserver.ftplet.Authority;
-import org.apache.ftpserver.listener.ListenerFactory;
-import org.apache.ftpserver.usermanager.impl.BaseUser;
-import org.apache.ftpserver.usermanager.impl.WritePermission;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +23,7 @@ class FtpReceiptUploaderTest {
     @TempDir
     Path home;
 
-    FtpServer server;
+    FtpTestServer server;
     FtpReceiptUploader uploader;
 
     final Receipt receipt = Receipt.of("홍길동",
@@ -38,20 +31,9 @@ class FtpReceiptUploaderTest {
 
     @BeforeEach
     void startServer() throws Exception {
-        int port = freePort();
-        BaseUser user = new BaseUser();
-        user.setName("accounting");
-        user.setPassword("accounting");
-        user.setHomeDirectory(home.toString());
-        user.setAuthorities(List.<Authority>of(new WritePermission()));
-        FtpServerFactory factory = new FtpServerFactory();
-        factory.getUserManager().save(user);
-        ListenerFactory listener = new ListenerFactory();
-        listener.setPort(port);
-        factory.addListener("default", listener.createListener());
-        server = factory.createServer();
+        server = new FtpTestServer(home);
         server.start();
-        uploader = new FtpReceiptUploader(new FtpProperties("localhost", port, "accounting", "accounting", "/"));
+        uploader = new FtpReceiptUploader(new FtpProperties("localhost", server.port(), "accounting", "accounting", "/"));
     }
 
     @AfterEach
@@ -68,22 +50,56 @@ class FtpReceiptUploaderTest {
     }
 
     @Test
-    void 같은_파일이_있으면_업로드하지_않고_이미_있음으로_돌려준다() throws Exception {
+    void 같은_파일이_있으면_저장_명령_없이_이미_있음으로_돌려준다() throws Exception {
         Files.writeString(home.resolve("홍길동_A001.txt"), receipt.content(), StandardCharsets.UTF_8);
-        long modified = Files.getLastModifiedTime(home.resolve("홍길동_A001.txt")).toMillis();
 
         UploadResult result = uploader.upload(receipt);
 
         assertThat(result).isEqualTo(UploadResult.ALREADY_EXISTS);
-        assertThat(Files.getLastModifiedTime(home.resolve("홍길동_A001.txt")).toMillis()).isEqualTo(modified);
+        assertThat(server.storCount()).isZero();
     }
 
     @Test
-    void 같은_이름이지만_크기가_다른_파일이_있으면_실패한다() throws Exception {
+    void 같은_이름이지만_크기가_다른_파일이_있으면_저장_명령_없이_실패한다() throws Exception {
         Files.writeString(home.resolve("홍길동_A001.txt"), "일부만", StandardCharsets.UTF_8);
 
         assertThatThrownBy(() -> uploader.upload(receipt)).isInstanceOf(ReceiptUploadException.class);
+        assertThat(server.storCount()).isZero();
         assertThat(Files.readString(home.resolve("홍길동_A001.txt"), StandardCharsets.UTF_8)).isEqualTo("일부만");
+    }
+
+    @Test
+    void 같은_이름의_디렉터리가_있으면_크기를_알_수_없어_저장_명령_없이_실패한다() throws Exception {
+        Files.createDirectory(home.resolve("홍길동_A001.txt"));
+
+        assertThatThrownBy(() -> uploader.upload(receipt)).isInstanceOf(ReceiptUploadException.class);
+        assertThat(server.storCount()).isZero();
+    }
+
+    @Test
+    void 이미_올린_영수증을_다시_올려도_저장은_한_번만_일어난다() throws Exception {
+        UploadResult first = uploader.upload(receipt);
+        UploadResult retried = uploader.upload(receipt);
+
+        assertThat(first).isEqualTo(UploadResult.UPLOADED);
+        assertThat(retried).isEqualTo(UploadResult.ALREADY_EXISTS);
+        assertThat(server.storCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 목록_조회가_거절되면_저장_명령_없이_실패한다() {
+        server.reject("NLST");
+
+        assertThatThrownBy(() -> uploader.upload(receipt)).isInstanceOf(ReceiptUploadException.class);
+        assertThat(server.storCount()).isZero();
+    }
+
+    @Test
+    void 저장이_거절되면_성공_없이_실패한다() {
+        server.reject("STOR");
+
+        assertThatThrownBy(() -> uploader.upload(receipt)).isInstanceOf(ReceiptUploadException.class);
+        assertThat(home.resolve("홍길동_A001.txt")).doesNotExist();
     }
 
     @Test
@@ -91,11 +107,5 @@ class FtpReceiptUploaderTest {
         server.stop();
 
         assertThatThrownBy(() -> uploader.upload(receipt)).isInstanceOf(ReceiptUploadException.class);
-    }
-
-    private static int freePort() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
     }
 }

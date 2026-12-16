@@ -12,7 +12,6 @@ import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
-import org.apache.commons.net.ftp.FTPFile;
 import org.apache.commons.net.ftp.FTPReply;
 import org.springframework.stereotype.Component;
 
@@ -52,9 +51,9 @@ public class FtpReceiptUploader implements ReceiptUploader {
 
     private UploadResult uploadIfAbsent(FTPClient client, Receipt receipt) throws IOException {
         byte[] content = receipt.bytes();
-        FTPFile existing = find(client, receipt.fileName());
-        if (existing != null) {
-            if (existing.getSize() != content.length) {
+        if (exists(client, receipt.fileName())) {
+            long size = sizeOf(client, receipt.fileName());
+            if (size != content.length) {
                 throw new ReceiptUploadException("같은 이름의 파일이 있으나 크기가 다르다: " + receipt.fileName());
             }
             return UploadResult.ALREADY_EXISTS;
@@ -63,13 +62,21 @@ public class FtpReceiptUploader implements ReceiptUploader {
         return UploadResult.UPLOADED;
     }
 
-    private FTPFile find(FTPClient client, String fileName) throws IOException {
-        FTPFile[] files = client.listFiles();
+    private boolean exists(FTPClient client, String fileName) throws IOException {
+        String[] names = client.listNames();
         require(client, FTPReply.isPositiveCompletion(client.getReplyCode()), "목록 조회 실패");
-        return Arrays.stream(files)
-                .filter(file -> file.isFile() && fileName.equals(file.getName()))
-                .findFirst()
-                .orElse(null);
+        if (names == null) {
+            return false;
+        }
+        return Arrays.stream(names).anyMatch(name -> name.equals(fileName) || name.endsWith("/" + fileName));
+    }
+
+    private long sizeOf(FTPClient client, String fileName) throws IOException {
+        String size = client.getSize(fileName);
+        if (size == null) {
+            throw new ReceiptUploadException("기존 파일의 크기를 확인할 수 없다: " + fileName + ": " + client.getReplyString());
+        }
+        return Long.parseLong(size.strip());
     }
 
     private static void require(FTPClient client, boolean condition, String message) {
