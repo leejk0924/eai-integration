@@ -15,7 +15,7 @@ class SpringOrderFileEventPublisherTest {
     @Test
     void 도메인_이벤트를_발행한다() {
         List<Object> published = new ArrayList<>();
-        SpringOrderFileEventPublisher publisher = new SpringOrderFileEventPublisher(published::add);
+        SpringOrderFileEventPublisher publisher = new SpringOrderFileEventPublisher(published::add, () -> false);
 
         publisher.publish("f1");
 
@@ -27,11 +27,23 @@ class SpringOrderFileEventPublisherTest {
         TaskRejectedException rejected = new TaskRejectedException("full");
         SpringOrderFileEventPublisher publisher = new SpringOrderFileEventPublisher(event -> {
             throw rejected;
-        });
+        }, () -> false);
 
         assertThatThrownBy(() -> publisher.publish("f1"))
                 .isInstanceOf(OrderQueueFullException.class)
-                .hasCause(rejected);
+                .hasCause(rejected)
+                .satisfies(e -> assertThat(((OrderQueueFullException) e).shutdown()).isFalse());
+    }
+
+    @Test
+    void executor가_종료된_상태에서_거절되면_종료_여부를_담아_변환한다() {
+        SpringOrderFileEventPublisher publisher = new SpringOrderFileEventPublisher(event -> {
+            throw new TaskRejectedException("shutdown");
+        }, () -> true);
+
+        assertThatThrownBy(() -> publisher.publish("f1"))
+                .isInstanceOf(OrderQueueFullException.class)
+                .satisfies(e -> assertThat(((OrderQueueFullException) e).shutdown()).isTrue());
     }
 
     @Test
@@ -39,7 +51,7 @@ class SpringOrderFileEventPublisherTest {
         IllegalStateException failure = new IllegalStateException("boom");
         SpringOrderFileEventPublisher publisher = new SpringOrderFileEventPublisher(event -> {
             throw failure;
-        });
+        }, () -> false);
 
         assertThatThrownBy(() -> publisher.publish("f1")).isSameAs(failure);
     }

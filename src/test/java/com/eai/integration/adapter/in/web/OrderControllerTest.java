@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
 import com.eai.integration.application.service.ReceiveOrderFileService;
 import com.eai.integration.application.service.XmlWellFormedValidator;
-import com.eai.integration.receive.StorageProperties;
+import com.eai.integration.config.StorageProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -12,17 +12,20 @@
   - `application.port.in`: 유스케이스 인터페이스. 인바운드 어댑터가 호출한다.
   - `application.port.out`: 외부 자원 인터페이스(이벤트 발행, 파일 저장소). 아웃바운드 어댑터가 구현한다.
   - `application.service`: 유스케이스 구현. 정책(검증, 포화 시 정리, 복구 순서)이 여기 모인다.
-  - `adapter.in.web`, `adapter.in.event`: 인바운드 어댑터. 포트 `in`만 호출한다.
+  - `adapter.in.web`, `adapter.in.event`, `adapter.in.startup`: 인바운드 어댑터. 포트 `in`만 호출한다. `startup`은 기동 시 스냅샷 수집과 복구 실행을 유스케이스에 연결한다.
   - `adapter.out.event`, `adapter.out.file`: 아웃바운드 어댑터. 포트 `out`을 구현한다.
-  - `config`: 빈 조립과 설정 바인딩.
+  - `config`: 빈 조립과 설정 바인딩. 복구 서비스처럼 재시도 간격 같은 값을 주입해야 하는 서비스는 `application`이 Spring의 `@Autowired`를 쓸 수 없으므로 여기서 조립한다.
+- 도메인 이벤트(`OrderFileReceivedEvent`)는 도메인에 둔다. 아웃바운드 어댑터(`out.event`)가 발행하고 인바운드 어댑터(`in.event`)가 받는데, 어댑터끼리 서로 의존하면 안 되므로 둘이 공유하는 메시지 타입은 도메인이 가진다.
+- 복구 정책(processing 잔류 경고, inbox 오래된 순 재발행, 포화 시 재시도와 최대 대기)은 `RecoverOrderFilesService`가 가진다. executor 종료 여부 판정은 Spring 타입을 아는 발행 어댑터가 하고, 거절을 `OrderQueueFullException`으로 바꿀 때 종료 여부를 담아 서비스에 알린다. 수신 서비스는 종료 여부와 무관하게 포화(503)로 처리한다.
 - 의존 방향은 어댑터 → 애플리케이션 → 도메인 한 방향이다. 이를 ArchUnit 테스트(`ArchitectureTest`)로 강제한다.
   - 도메인은 애플리케이션, 어댑터, `config`, Spring, `java.sql`에 의존하지 않는다.
   - 애플리케이션은 어댑터, `config`에 의존하지 않고, Spring은 `org.springframework.stereotype`만 쓴다.
   - 어댑터는 종류와 방향(`in.web`, `in.event`, `out.event`, `out.file` 등)이 다른 어댑터에 의존하지 않는다. 새 어댑터도 같은 규칙을 받는다.
   - 인바운드 어댑터는 애플리케이션 중 `port.in`만, 아웃바운드 어댑터는 `port.out`만 쓴다. `service`와 반대 방향 포트는 쓸 수 없다.
+  - 배치 규칙: 메인 클래스(`EaiIntegrationApplication`)를 제외한 모든 클래스는 `domain`, `application`, `adapter`, `config` 중 하나에 있어야 한다(`receive` 같은 옛 패키지 재발 방지). `adapter` 아래는 `adapter.in.<종류>` 또는 `adapter.out.<종류>`여야 하고(`adapter.in` 직속 금지), `application` 아래는 `port.in`, `port.out`, `service` 중 하나여야 한다.
 - 의존성은 `archunit-junit5`를 테스트 범위로만 추가한다.
 - ADR-0002(JdbcClient)는 유지한다. DB 포트(`OrderRepository`)와 JDBC 어댑터는 이슈 #3에서 만든다.
-- 전환은 세 PR로 나눈다. 첫 PR은 규칙만 추가하므로 아직 해당 패키지가 비어 있어 규칙은 빈 대상에도 통과하게 둔다(`allowEmptyShould`). 마지막 PR에서 이를 제거해 패키지가 비면 실패하게 한다.
+- 전환은 세 PR로 나눴다. 첫 PR은 규칙만 추가해 해당 패키지가 비어 있었으므로 빈 대상에도 통과하게 두었고(`allowEmptyShould`), 마지막 PR에서 이를 제거했다. 이제 대상 패키지가 비면 규칙이 실패한다.
 
 ## 결과
 - 이벤트 전달, 파일 저장소, 수신 프로토콜 교체가 어댑터 추가만으로 가능해진다.

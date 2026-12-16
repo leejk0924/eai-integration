@@ -3,6 +3,7 @@ package com.eai.integration;
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
@@ -22,24 +23,24 @@ class ArchitectureTest {
     private static final String ADAPTER = "com.eai.integration.adapter..";
     private static final String ADAPTER_IN = "com.eai.integration.adapter.in..";
     private static final String ADAPTER_OUT = "com.eai.integration.adapter.out..";
+    private static final String ROOT = "com.eai.integration..";
+    private static final String APPLICATION_MAIN = "com.eai.integration.EaiIntegrationApplication";
+    private static final String SERVICE = "com.eai.integration.application.service..";
 
     @ArchTest
     static final ArchRule domainDoesNotDependOnOuterLayers = noClasses()
             .that().resideInAPackage(DOMAIN)
-            .should().dependOnClassesThat().resideInAnyPackage(APPLICATION, ADAPTER, CONFIG)
-            .allowEmptyShould(true);
+            .should().dependOnClassesThat().resideInAnyPackage(APPLICATION, ADAPTER, CONFIG);
 
     @ArchTest
     static final ArchRule domainDoesNotDependOnFrameworkOrJdbc = noClasses()
             .that().resideInAPackage(DOMAIN)
-            .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "java.sql..", "javax.sql..")
-            .allowEmptyShould(true);
+            .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "java.sql..", "javax.sql..");
 
     @ArchTest
     static final ArchRule applicationDoesNotDependOnAdapterOrConfig = noClasses()
             .that().resideInAPackage(APPLICATION)
-            .should().dependOnClassesThat().resideInAnyPackage(ADAPTER, CONFIG)
-            .allowEmptyShould(true);
+            .should().dependOnClassesThat().resideInAnyPackage(ADAPTER, CONFIG);
 
     @ArchTest
     static final ArchRule applicationDependsOnSpringStereotypeOnly = noClasses()
@@ -48,14 +49,12 @@ class ArchitectureTest {
                     describe(
                             "Spring 구현 타입(stereotype 제외)",
                             resideInAPackage("org.springframework..")
-                                    .and(resideOutsideOfPackage("org.springframework.stereotype"))))
-            .allowEmptyShould(true);
+                                    .and(resideOutsideOfPackage("org.springframework.stereotype"))));
 
     @ArchTest
     static final ArchRule adaptersDoNotDependOnEachOther = slices()
             .matching("com.eai.integration.adapter.(*).(*)..")
-            .should().notDependOnEachOther()
-            .allowEmptyShould(true);
+            .should().notDependOnEachOther();
 
     @ArchTest
     static final ArchRule inboundAdaptersUseInboundPortsOnly = noClasses()
@@ -63,8 +62,7 @@ class ArchitectureTest {
             .should().dependOnClassesThat(
                     describe(
                             "application 중 port.in이 아닌 타입",
-                            resideInAPackage(APPLICATION).and(resideOutsideOfPackage(PORT_IN))))
-            .allowEmptyShould(true);
+                            resideInAPackage(APPLICATION).and(resideOutsideOfPackage(PORT_IN))));
 
     @ArchTest
     static final ArchRule outboundAdaptersUseOutboundPortsOnly = noClasses()
@@ -72,6 +70,21 @@ class ArchitectureTest {
             .should().dependOnClassesThat(
                     describe(
                             "application 중 port.out이 아닌 타입",
-                            resideInAPackage(APPLICATION).and(resideOutsideOfPackage(PORT_OUT))))
-            .allowEmptyShould(true);
+                            resideInAPackage(APPLICATION).and(resideOutsideOfPackage(PORT_OUT))));
+
+    @ArchTest
+    static final ArchRule allClassesResideInKnownLayers = classes()
+            .that().resideInAPackage(ROOT)
+            .and().doNotHaveFullyQualifiedName(APPLICATION_MAIN)
+            .should().resideInAnyPackage(DOMAIN, APPLICATION, ADAPTER, CONFIG);
+
+    @ArchTest
+    static final ArchRule adaptersResideInDirectionAndKindPackages = classes()
+            .that().resideInAPackage(ADAPTER)
+            .should().resideInAnyPackage("com.eai.integration.adapter.in.*..", "com.eai.integration.adapter.out.*..");
+
+    @ArchTest
+    static final ArchRule applicationResidesInPortOrServicePackages = classes()
+            .that().resideInAPackage(APPLICATION)
+            .should().resideInAnyPackage(PORT_IN, PORT_OUT, SERVICE);
 }

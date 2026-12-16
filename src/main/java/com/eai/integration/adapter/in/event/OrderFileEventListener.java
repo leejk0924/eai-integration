@@ -2,7 +2,7 @@ package com.eai.integration.adapter.in.event;
 
 import com.eai.integration.application.port.in.ProcessOrderFileUseCase;
 import com.eai.integration.domain.OrderFileReceivedEvent;
-import com.eai.integration.receive.AsyncConfig;
+import com.eai.integration.config.AsyncConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;

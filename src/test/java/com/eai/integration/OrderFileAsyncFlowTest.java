@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +13,9 @@ import com.eai.integration.application.service.OrderFileProcessor;
 import com.eai.integration.application.service.ProcessOrderFileService;
 import com.eai.integration.application.service.ReceiveOrderFileService;
 import com.eai.integration.application.service.XmlWellFormedValidator;
+import com.eai.integration.config.AsyncConfig;
+import com.eai.integration.config.ExecutorProperties;
+import com.eai.integration.config.StorageProperties;
 import com.eai.integration.domain.FileStage;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
