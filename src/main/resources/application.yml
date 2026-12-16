@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: eai-integration
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: local
+
+eai:
+  tables:
+    order: ORDER_TB
+    shipment: SHIPMENT_TB
