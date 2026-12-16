@@ -21,6 +21,10 @@ public final class LogCapture implements AutoCloseable {
         return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
+    public boolean hasThrowable() {
+        return appender.list.stream().anyMatch(event -> event.getThrowableProxy() != null);
+    }
+
     @Override
     public void close() {
         logger.detachAppender(appender);

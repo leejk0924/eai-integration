@@ -1,10 +1,14 @@
 package com.eai.integration.application.service;
 
 import com.eai.integration.application.port.in.RegisterShipmentsUseCase;
+import com.eai.integration.application.port.out.AdminNotifier;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.port.out.ShipmentRepository;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -22,15 +26,20 @@ public class RegisterShipmentsService implements RegisterShipmentsUseCase {
 
     private final OrderRepository orders;
     private final ShipmentRepository shipments;
+    private final AdminNotifier notifier;
 
     @Override
     public synchronized void registerShipments(int limit) {
+        List<String> failed = new ArrayList<>();
         for (Order order : orders.findByStatus(OrderStatus.RECEIPT_UPLOADED, limit)) {
-            register(order);
+            register(order, failed);
+        }
+        if (!failed.isEmpty()) {
+            notifier.notify(new Notice("배송 등록 실패 " + failed.size() + "건", failed.stream().map(id -> "orderId=" + id).toList()));
         }
     }
 
-    private void register(Order order) {
+    private void register(Order order, List<String> failed) {
         String traceId = UUID.randomUUID().toString();
         String shipped = OrderStatus.SHIPPED.name();
         try {
@@ -42,6 +51,7 @@ public class RegisterShipmentsService implements RegisterShipmentsUseCase {
         } catch (RuntimeException e) {
             log.error(StageLog.failure(traceId, order.orderId(), REGISTER_STEP, UPLOADED, shipped, e), e);
             recordFailure(traceId, order);
+            failed.add(order.orderId());
         }
     }
 

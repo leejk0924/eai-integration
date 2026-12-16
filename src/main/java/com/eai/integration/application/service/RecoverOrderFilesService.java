@@ -1,6 +1,8 @@
 package com.eai.integration.application.service;
 
 import com.eai.integration.application.port.in.RecoverOrderFilesUseCase;
+import com.eai.integration.application.port.out.AdminNotifier;
+import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderFileEventPublisher;
 import com.eai.integration.application.port.out.OrderFileStorage;
 import com.eai.integration.application.port.out.OrderQueueFullException;
@@ -22,6 +24,7 @@ public class RecoverOrderFilesService implements RecoverOrderFilesUseCase {
     private final OrderFileEventPublisher publisher;
     private final Duration retryInterval;
     private final Duration maxWait;
+    private final AdminNotifier notifier;
 
     private volatile List<String> inboxSnapshot = List.of();
     private volatile List<String> processingSnapshot = List.of();
@@ -30,11 +33,13 @@ public class RecoverOrderFilesService implements RecoverOrderFilesUseCase {
             OrderFileStorage storage,
             OrderFileEventPublisher publisher,
             Duration retryInterval,
-            Duration maxWait) {
+            Duration maxWait,
+            AdminNotifier notifier) {
         this.storage = storage;
         this.publisher = publisher;
         this.retryInterval = retryInterval;
         this.maxWait = maxWait;
+        this.notifier = notifier;
     }
 
     @Override
@@ -48,11 +53,15 @@ public class RecoverOrderFilesService implements RecoverOrderFilesUseCase {
         for (String fileId : processingSnapshot) {
             log.warn("fileId={} step=recovery result=needs-admin-check reason=left-in-processing", fileId);
         }
+        if (!processingSnapshot.isEmpty()) {
+            notifier.notify(new Notice("processing에 남은 파일 " + processingSnapshot.size() + "건 확인 필요", processingSnapshot.stream().map(id -> "fileId=" + id).toList()));
+        }
         List<String> targets = inboxSnapshot;
         for (int i = 0; i < targets.size(); i++) {
             String fileId = targets.get(i);
             if (!publishUntilAccepted(fileId)) {
                 log.error("step=recovery result=aborted remaining={} fileIds={}", targets.size() - i, targets.subList(i, targets.size()));
+                notifier.notify(new Notice("기동 복구 중단: inbox 파일 " + (targets.size() - i) + "건 미처리", targets.subList(i, targets.size()).stream().map(id -> "fileId=" + id).toList()));
                 return;
             }
             log.info("fileId={} step=recovery result=requeued", fileId);

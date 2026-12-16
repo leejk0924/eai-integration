@@ -23,7 +23,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 class ConfigBindingTest {
 
     @Configuration
-    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class, ShipmentBatchProperties.class})
+    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class, ShipmentBatchProperties.class, SlackProperties.class})
     @Import(ClockConfig.class)
     static class TestConfig {
     }
@@ -44,6 +44,13 @@ class ConfigBindingTest {
             .withPropertyValues("spring.config.import=")
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(TestConfig.class);
+
+    @Test
+    void Slack_URL을_지정하지_않으면_알림을_보내지_않고_지정하면_사용한다() {
+        runner.run(context -> assertThat(context.getBean(SlackProperties.class).enabled()).isFalse());
+        runner.withPropertyValues("SLACK_WEBHOOK_URL=http://localhost/hook")
+                .run(context -> assertThat(context.getBean(SlackProperties.class).webhookUrl()).isEqualTo("http://localhost/hook"));
+    }
 
     @Test
     void 시간대를_지정하지_않으면_Asia_Seoul을_쓴다() {

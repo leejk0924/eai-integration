@@ -78,7 +78,7 @@ class JdbcOrderRepositoryTest {
         context.refresh();
         jdbc = context.getBean(JdbcClient.class);
         repository = context.getBean(OrderRepository.class);
-        processor = new OrderFileProcessor(new XmlOrderFileParser(), repository);
+        processor = new OrderFileProcessor(new XmlOrderFileParser(), repository, notice -> {});
     }
 
     @AfterEach
