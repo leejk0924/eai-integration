@@ -22,5 +22,8 @@ logs/
 # Claude Code 개인 설정
 .claude/
 
+# 코드리뷰 문서 (Codex 리뷰 결과)
+.chat/
+
 # 과제 원본 자료 (저장소에 올리지 않는다)
 docs/assignment/
