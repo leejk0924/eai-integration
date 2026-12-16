@@ -1,6 +1,8 @@
 package com.eai.integration.receive;
 
-import com.eai.integration.receive.OrderFileStore.Stage;
+import com.eai.integration.application.port.out.OrderFileStorage;
+import com.eai.integration.domain.FileStage;
+import com.eai.integration.domain.OrderFileReceivedEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -24,7 +26,7 @@ public class StartupRecovery implements SmartInitializingSingleton, ApplicationR
     private static final Duration WARN_INTERVAL = Duration.ofSeconds(10);
     private static final Duration MAX_WAIT = Duration.ofMinutes(5);
 
-    private final OrderFileStore store;
+    private final OrderFileStorage store;
     private final ApplicationEventPublisher publisher;
     private final BooleanSupplier executorShutdown;
     private final Duration retryInterval;
@@ -35,14 +37,14 @@ public class StartupRecovery implements SmartInitializingSingleton, ApplicationR
 
     @Autowired
     public StartupRecovery(
-            OrderFileStore store,
+            OrderFileStorage store,
             ApplicationEventPublisher publisher,
             @Qualifier(AsyncConfig.ORDER_EXECUTOR) ThreadPoolTaskExecutor executor) {
         this(store, publisher, () -> executor.getThreadPoolExecutor().isShutdown(), RETRY_INTERVAL, MAX_WAIT);
     }
 
     StartupRecovery(
-            OrderFileStore store,
+            OrderFileStorage store,
             ApplicationEventPublisher publisher,
             BooleanSupplier executorShutdown,
             Duration retryInterval,
@@ -56,8 +58,8 @@ public class StartupRecovery implements SmartInitializingSingleton, ApplicationR
 
     @Override
     public void afterSingletonsInstantiated() {
-        processingSnapshot = store.list(Stage.PROCESSING);
-        inboxSnapshot = store.list(Stage.INBOX);
+        processingSnapshot = store.list(FileStage.PROCESSING);
+        inboxSnapshot = store.list(FileStage.INBOX);
     }
 
     @Override

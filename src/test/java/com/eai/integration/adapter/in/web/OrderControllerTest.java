@@ -1,7 +1,11 @@
-package com.eai.integration.receive;
+package com.eai.integration.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.eai.integration.adapter.out.file.FileSystemOrderFileStorage;
+import com.eai.integration.application.service.ReceiveOrderFileService;
+import com.eai.integration.application.service.XmlWellFormedValidator;
+import com.eai.integration.receive.StorageProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,8 +31,8 @@ class OrderControllerTest {
 
     @BeforeEach
     void setUp() {
-        OrderFileStore store = new OrderFileStore(new StorageProperties(baseDir));
-        controller = new OrderController(new XmlWellFormedValidator(), store, event -> {});
+        var storage = new FileSystemOrderFileStorage(new StorageProperties(baseDir));
+        controller = new OrderController(new ReceiveOrderFileService(new XmlWellFormedValidator(), storage, fileId -> {}));
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -55,6 +59,7 @@ class OrderControllerTest {
         var response = controller.receive("<ITEM><ITEM_ID>I1</ITEM>".getBytes(StandardCharsets.UTF_8));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).containsEntry("error", "XML 형식이 올바르지 않습니다");
         assertThat(inboxFileCount()).isZero();
     }
 

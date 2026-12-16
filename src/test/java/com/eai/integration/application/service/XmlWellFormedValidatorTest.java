@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
