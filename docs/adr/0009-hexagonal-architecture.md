@@ -18,7 +18,8 @@
 - 의존 방향은 어댑터 → 애플리케이션 → 도메인 한 방향이다. 이를 ArchUnit 테스트(`ArchitectureTest`)로 강제한다.
   - 도메인은 애플리케이션, 어댑터, `config`, Spring, `java.sql`에 의존하지 않는다.
   - 애플리케이션은 어댑터, `config`에 의존하지 않고, Spring은 `org.springframework.stereotype`만 쓴다.
-  - 어댑터끼리는 서로 의존하지 않고, 애플리케이션의 `service`를 직접 쓰지 않는다(포트만 쓴다).
+  - 어댑터는 종류와 방향(`in.web`, `in.event`, `out.event`, `out.file` 등)이 다른 어댑터에 의존하지 않는다. 새 어댑터도 같은 규칙을 받는다.
+  - 인바운드 어댑터는 애플리케이션 중 `port.in`만, 아웃바운드 어댑터는 `port.out`만 쓴다. `service`와 반대 방향 포트는 쓸 수 없다.
 - 의존성은 `archunit-junit5`를 테스트 범위로만 추가한다.
 - ADR-0002(JdbcClient)는 유지한다. DB 포트(`OrderRepository`)와 JDBC 어댑터는 이슈 #3에서 만든다.
 - 전환은 세 PR로 나눈다. 첫 PR은 규칙만 추가하므로 아직 해당 패키지가 비어 있어 규칙은 빈 대상에도 통과하게 둔다(`allowEmptyShould`). 마지막 PR에서 이를 제거해 패키지가 비면 실패하게 한다.
