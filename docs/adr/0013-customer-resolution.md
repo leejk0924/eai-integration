@@ -18,7 +18,7 @@ HEADER 없이 들어온 ITEM은 `CUSTOMER_NOT_FOUND`로 보류된다(FR-3). 고�
 - USER16 ITEM만 있는 파일 뒤에 USER16 HEADER가 있는 파일을 처리하면 그 주문이 `RECEIVED`가 되고 NAME, ADDRESS가 채워진다.
 - 해소 시점은 HEADER가 들어온 파일 처리 때뿐이다. 이미 저장된 HEADER를 따로 보관하지 않으므로(테이블 추가 불가) 그 이전에 들어온 HEADER로 소급해서 해소하지는 않는다.
 - 해소는 파일 저장 트랜잭션과 고객별 트랜잭션으로 나뉜다. 저장 뒤 해소 전에 강제 종료되면 파일이 `processing`에 남고, 기동 복구(ADR-0007)는 자동 재처리 없이 관리자에게 알리기만 한다(FR-9). 해소 중 예외가 나면 저장과 앞선 고객의 해소는 이미 커밋되고 파일은 `error`로 이동하며 남은 고객은 자동 해소되지 않는다. 두 경우 모두 관리자가 fileId의 `save-order`·`resolve-customer` 로그와 DB를 대조하고, 해소되지 않은 HEADER만 담은 파일을 다시 투입한다. 원본 전체를 다시 넣으면 ITEM이 중복 저장되므로(ADR-0005) 피한다.
-- USER_ID가 100바이트를 넘으면 저장 때 `ColumnValue.fit`으로 잘려 저장되고(`...`로 끝남), 조회는 원본 값으로 하므로 해소되지 않는다. 잘린 값이 우연히 다른 고객의 실제 ID와 같으면 그 HEADER가 해소할 수 있는 한계가 있다. 이번 범위에서는 100바이트 초과 USER_ID를 다루지 않는다.
+- USER_ID가 100바이트를 넘는 ITEM은 잘려 저장하면 다른 고객과 섞일 수 있으므로 `INVALID_ITEM`으로 보류한다(PRICE와 같은 규칙). `INVALID_ITEM`은 해소 대상이 아니므로 잘린 값이 다른 고객의 HEADER로 해소되지 않는다. HEADER의 USER_ID가 100바이트를 넘으면 일치하는 보류 주문이 없어 아무것도 해소하지 않는다.
 
 ## 결과 기준
 - 같은 USER_ID의 `CUSTOMER_NOT_FOUND` 주문만 `RECEIVED`가 되고 NAME, ADDRESS가 채워진다. 다른 USER_ID, `INVALID_ITEM`, 다른 지원자의 주문은 바뀌지 않는다.

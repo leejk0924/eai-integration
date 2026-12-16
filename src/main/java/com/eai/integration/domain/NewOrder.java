@@ -29,6 +29,9 @@ public record NewOrder(
     }
 
     private static OrderStatus statusOf(OrderItem item, OrderHeader header) {
+        if (item.userId() != null && !ColumnValue.fits(item.userId())) {
+            return OrderStatus.INVALID_ITEM;
+        }
         if (item.itemId() == null || item.itemName() == null || item.price() == null || !NUMBER.matcher(item.price()).matches()
                 || !ColumnValue.fits(item.price())) {
             return OrderStatus.INVALID_ITEM;
