@@ -1,0 +1,28 @@
+# 로컬 개발 환경: docker compose up -d
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    ports:
+      - "1521:1521"
+    environment:
+      ORACLE_PASSWORD: oracle
+      APP_USER: eai
+      APP_USER_PASSWORD: eai
+    volumes:
+      # 최초 기동 시 APP_USER 스키마에 테이블을 만든다
+      - ./docker/oracle/init:/container-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  ftp:
+    image: delfer/alpine-ftp-server
+    ports:
+      - "21:21"
+      - "21000-21010:21000-21010"
+    environment:
+      USERS: "accounting|accounting"
+      MIN_PORT: 21000
+      MAX_PORT: 21010
