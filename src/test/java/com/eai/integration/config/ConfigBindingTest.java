@@ -10,8 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.StandardEnvironment;
 
 class ConfigBindingTest {
 
@@ -21,7 +24,15 @@ class ConfigBindingTest {
     static class TestConfig {
     }
 
+    static void isolateFromMachine(ConfigurableApplicationContext context) {
+        MutablePropertySources sources = context.getEnvironment().getPropertySources();
+        sources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        sources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+    }
+
     final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withInitializer(ConfigBindingTest::isolateFromMachine)
+            .withPropertyValues("spring.config.import=")
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(TestConfig.class);
 
