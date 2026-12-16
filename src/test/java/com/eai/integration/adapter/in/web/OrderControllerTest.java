@@ -59,6 +59,7 @@ class OrderControllerTest {
         var response = controller.receive("<ITEM><ITEM_ID>I1</ITEM>".getBytes(StandardCharsets.UTF_8));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).containsEntry("error", "XML 형식이 올바르지 않습니다");
         assertThat(inboxFileCount()).isZero();
     }
 
