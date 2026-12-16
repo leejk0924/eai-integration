@@ -31,13 +31,16 @@ public class UploadReceiptsService implements UploadReceiptsUseCase {
     @Override
     public synchronized void uploadReceipts(int limit) {
         List<String> failed = new ArrayList<>();
-        List<Order> stuck = orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, limit);
-        stuck.forEach(order -> upload(order, newTraceId(), failed));
-        int remaining = limit - stuck.size();
-        if (remaining > 0) {
-            claimAndUpload(remaining, failed);
+        try {
+            List<Order> stuck = orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, limit);
+            stuck.forEach(order -> upload(order, newTraceId(), failed));
+            int remaining = limit - stuck.size();
+            if (remaining > 0) {
+                claimAndUpload(remaining, failed);
+            }
+        } finally {
+            notifyFailures(failed);
         }
-        notifyFailures(failed);
     }
 
     private void claimAndUpload(int remaining, List<String> failed) {
@@ -52,10 +55,13 @@ public class UploadReceiptsService implements UploadReceiptsUseCase {
     @Override
     public synchronized void recoverUploading() {
         List<String> failed = new ArrayList<>();
-        for (Order order : orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, Integer.MAX_VALUE)) {
-            upload(order, newTraceId(), failed);
+        try {
+            for (Order order : orders.findByStatus(OrderStatus.RECEIPT_UPLOADING, Integer.MAX_VALUE)) {
+                upload(order, newTraceId(), failed);
+            }
+        } finally {
+            notifyFailures(failed);
         }
-        notifyFailures(failed);
     }
 
     private static String newTraceId() {

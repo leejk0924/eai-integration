@@ -9,8 +9,11 @@ import com.eai.integration.support.LogCapture;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,7 @@ class SlackAdminNotifierTest {
     final List<String> bodies = new CopyOnWriteArrayList<>();
     final List<String> contentTypes = new CopyOnWriteArrayList<>();
     volatile int responseStatus = 200;
+    final CountDownLatch releaseStalled = new CountDownLatch(1);
     HttpServer server;
 
     @BeforeEach
@@ -31,11 +35,21 @@ class SlackAdminNotifierTest {
             exchange.sendResponseHeaders(responseStatus, -1);
             exchange.close();
         });
+        server.createContext("/stall", exchange -> {
+            exchange.sendResponseHeaders(200, 100);
+            try {
+                releaseStalled.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
         server.start();
     }
 
     @AfterEach
     void tearDown() {
+        releaseStalled.countDown();
         server.stop(0);
     }
 
@@ -90,5 +104,61 @@ class SlackAdminNotifierTest {
         server.stop(0);
 
         assertThatCode(() -> new SlackAdminNotifier(new SlackProperties(url())).notify(notice)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 응답_본문이_멈춰도_제한_시간_안에_돌아온다() {
+        String stalled = "http://localhost:" + server.getAddress().getPort() + "/stall";
+        long start = System.nanoTime();
+
+        try (LogCapture capture = new LogCapture(SlackAdminNotifier.class)) {
+            new SlackAdminNotifier(new SlackProperties(stalled)).notify(notice);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(8));
+            assertThat(capture.messages()).anyMatch(m -> m.contains("Slack 알림 전송 실패") && m.contains("TimeoutException"));
+        }
+    }
+
+    @Test
+    void 중단되면_중단_플래그를_복원하고_돌아온다() throws Exception {
+        String stalled = "http://localhost:" + server.getAddress().getPort() + "/stall";
+        boolean[] interrupted = new boolean[1];
+        Thread thread = new Thread(() -> {
+            new SlackAdminNotifier(new SlackProperties(stalled)).notify(notice);
+            interrupted[0] = Thread.currentThread().isInterrupted();
+        });
+
+        thread.start();
+        Thread.sleep(500);
+        thread.interrupt();
+        thread.join(3000);
+
+        assertThat(thread.isAlive()).isFalse();
+        assertThat(interrupted[0]).isTrue();
+    }
+
+    @Test
+    void URL이_잘못되어도_토큰과_원인_예외를_로그에_남기지_않는다() {
+        String broken = "http://localhost:1/services/SECRET-TOKEN ";
+
+        try (LogCapture capture = new LogCapture(SlackAdminNotifier.class)) {
+            assertThatCode(() -> new SlackAdminNotifier(new SlackProperties(broken)).notify(notice)).doesNotThrowAnyException();
+
+            assertThat(capture.messages()).anyMatch(m -> m.contains("Slack 알림 전송 실패"));
+            assertThat(capture.messages()).noneMatch(m -> m.contains("SECRET-TOKEN"));
+            assertThat(capture.hasThrowable()).isFalse();
+        }
+    }
+
+    @Test
+    void 연결_실패_로그에도_URL을_남기지_않는다() {
+        String refused = "http://localhost:1/services/SECRET-TOKEN";
+
+        try (LogCapture capture = new LogCapture(SlackAdminNotifier.class)) {
+            new SlackAdminNotifier(new SlackProperties(refused)).notify(notice);
+
+            assertThat(capture.messages()).noneMatch(m -> m.contains("SECRET-TOKEN"));
+            assertThat(capture.hasThrowable()).isFalse();
+        }
     }
 }

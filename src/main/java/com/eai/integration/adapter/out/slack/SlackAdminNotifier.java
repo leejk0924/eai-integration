@@ -8,6 +8,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,21 +35,34 @@ public class SlackAdminNotifier implements AdminNotifier {
         if (!properties.enabled()) {
             return;
         }
+        HttpRequest request;
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(properties.webhookUrl()))
+            request = HttpRequest.newBuilder(URI.create(properties.webhookUrl()))
                     .timeout(TIMEOUT)
                     .header("Content-Type", "application/json; charset=UTF-8")
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("text", text))))
                     .build();
-            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        } catch (RuntimeException e) {
+            log.error("Slack 알림 전송 실패: Webhook URL 또는 요청을 만들 수 없다 ({}) title={}", e.getClass().getSimpleName(), notice.title());
+            return;
+        }
+        send(request, notice);
+    }
+
+    private void send(HttpRequest request, Notice notice) {
+        CompletableFuture<HttpResponse<Void>> future = client.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+        try {
+            HttpResponse<Void> response = future.orTimeout(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).get();
             if (response.statusCode() / 100 != 2) {
                 log.error("Slack 알림 전송 실패: HTTP {} title={}", response.statusCode(), notice.title());
             }
         } catch (InterruptedException e) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             log.error("Slack 알림 전송이 중단됐다: title={}", notice.title());
-        } catch (RuntimeException | java.io.IOException e) {
-            log.error("Slack 알림 전송 실패: title={}", notice.title(), e);
+        } catch (ExecutionException e) {
+            future.cancel(true);
+            log.error("Slack 알림 전송 실패: {} title={}", e.getCause().getClass().getSimpleName(), notice.title());
         }
     }
 

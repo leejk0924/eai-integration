@@ -1,6 +1,7 @@
 package com.eai.integration.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eai.integration.application.port.out.AdminNotifier.Notice;
 import com.eai.integration.application.port.out.OrderRepository;
@@ -28,6 +29,7 @@ class UploadReceiptsServiceTest {
     final List<String> failing = new ArrayList<>();
     ReceiptUploader.UploadResult result = ReceiptUploader.UploadResult.UPLOADED;
     volatile OrderStatus failUpdateTo;
+    volatile boolean failFindReceived;
 
     final OrderRepository repository = new OrderRepository() {
         @Override
@@ -42,6 +44,9 @@ class UploadReceiptsServiceTest {
 
         @Override
         public List<Order> findByStatus(OrderStatus status, int limit) {
+            if (failFindReceived && status == OrderStatus.RECEIVED) {
+                throw new IllegalStateException("DB 장애");
+            }
             return store.values().stream().filter(o -> o.status() == status).limit(limit).toList();
         }
 
@@ -321,5 +326,18 @@ class UploadReceiptsServiceTest {
         service.recoverUploading();
 
         assertThat(notices).extracting(Notice::title).containsExactly("영수증 업로드 실패 1건");
+    }
+
+    @Test
+    void 신규_주문_조회가_예외여도_이미_모은_실패는_알리고_예외는_그대로_던진다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+        failing.add("홍길동_A001.txt");
+        failFindReceived = true;
+
+        assertThatThrownBy(() -> service.uploadReceipts(10)).isInstanceOf(IllegalStateException.class).hasMessage("DB 장애");
+
+        assertThat(notices).hasSize(1);
+        assertThat(notices.get(0).title()).isEqualTo("영수증 업로드 실패 1건");
+        assertThat(notices.get(0).lines()).containsExactly("orderId=A001");
     }
 }

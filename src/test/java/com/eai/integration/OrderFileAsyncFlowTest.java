@@ -218,7 +218,7 @@ class OrderFileAsyncFlowTest {
         assertThat(count("processing")).isZero();
         await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> assertThat(notices).hasSize(1));
         assertThat(notices.get(0).title()).isEqualTo("주문 파일 처리 실패");
-        assertThat(notices.get(0).lines()).contains("fileId=" + fileId);
+        assertThat(notices.get(0).lines()).containsExactly("fileId=" + fileId, "error=IllegalStateException");
     }
 
     @Test
