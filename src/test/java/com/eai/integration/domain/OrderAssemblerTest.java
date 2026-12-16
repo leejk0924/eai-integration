@@ -59,6 +59,14 @@ class OrderAssemblerTest {
     }
 
     @Test
+    void 길이를_넘는_USER_ID는_HEADER가_있어도_INVALID_ITEM이다() {
+        String longUserId = "U".repeat(101);
+        List<NewOrder> orders = assemble(List.of(new OrderHeader(longUserId, "김철수", "서울")), new OrderItem(longUserId, "I1", "셔츠", "1000"));
+
+        assertThat(orders).extracting(NewOrder::status).containsExactly(OrderStatus.INVALID_ITEM);
+    }
+
+    @Test
     void 길이를_넘는_PRICE는_INVALID_ITEM이다() {
         List<NewOrder> orders = assemble(List.of(HEADER), new OrderItem("U1", "I1", "셔츠", "9".repeat(101)));
 

@@ -16,3 +16,4 @@
 | [0010](0010-receipt-ftp-batch.md) | 영수증 FTP 업로드 배치 | 승인됨 |
 | [0011](0011-shipment-batch.md) | 배송 등록 배치 | 승인됨 |
 | [0012](0012-ops-api-and-admin-notification.md) | 운영 API와 관리자 알림 | 승인됨 |
+| [0013](0013-customer-resolution.md) | CUSTOMER_NOT_FOUND 주문 해소 | 승인됨 |
