@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -15,13 +17,20 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 class ConfigBindingTest {
 
     @Configuration
-    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class})
+    @EnableConfigurationProperties({TimeProperties.class, ReceiptBatchProperties.class, ShipmentBatchProperties.class})
     @Import(ClockConfig.class)
     static class TestConfig {
+    }
+
+    @Configuration
+    @EnableScheduling
+    static class SchedulingEnabled {
     }
 
     static void isolateFromMachine(ConfigurableApplicationContext context) {
@@ -62,6 +71,31 @@ class ConfigBindingTest {
                         "eai.batch.receipt.bands[0].size=200")
                 .run(context -> {
                     ReceiptBatchProperties properties = context.getBean(ReceiptBatchProperties.class);
+                    assertThat(properties.at(LocalTime.of(20, 0)).interval()).isEqualTo(Duration.ofSeconds(30));
+                    assertThat(properties.at(LocalTime.of(20, 0)).size()).isEqualTo(50);
+                    assertThat(properties.at(LocalTime.of(10, 0)).interval()).isEqualTo(Duration.ofSeconds(10));
+                    assertThat(properties.at(LocalTime.of(10, 0)).size()).isEqualTo(200);
+                });
+    }
+
+    @Test
+    void 스케줄러_스레드는_기본_2개이고_설정으로_바꾼다() {
+        ApplicationContextRunner scheduling = runner.withUserConfiguration(SchedulingEnabled.class)
+                .withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class));
+        scheduling.run(context -> assertThat(context.getBean(ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(2));
+        scheduling.withPropertyValues("SCHEDULER_THREADS=4")
+                .run(context -> assertThat(context.getBean(ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(4));
+    }
+
+    @Test
+    void 배송_배치_기본값과_시간대별_설정을_바인딩한다() {
+        runner.withPropertyValues(
+                        "eai.batch.shipment.bands[0].from=09:00",
+                        "eai.batch.shipment.bands[0].to=18:00",
+                        "eai.batch.shipment.bands[0].interval=10s",
+                        "eai.batch.shipment.bands[0].size=200")
+                .run(context -> {
+                    ShipmentBatchProperties properties = context.getBean(ShipmentBatchProperties.class);
                     assertThat(properties.at(LocalTime.of(20, 0)).interval()).isEqualTo(Duration.ofSeconds(30));
                     assertThat(properties.at(LocalTime.of(20, 0)).size()).isEqualTo(50);
                     assertThat(properties.at(LocalTime.of(10, 0)).interval()).isEqualTo(Duration.ofSeconds(10));

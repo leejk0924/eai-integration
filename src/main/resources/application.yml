@@ -1,6 +1,10 @@
 spring:
   application:
     name: eai-integration
+  task:
+    scheduling:
+      pool:
+        size: ${SCHEDULER_THREADS:2}
   config:
     import: optional:file:.env[.properties]
   profiles:
@@ -17,6 +21,9 @@ eai:
     receipt:
       interval: ${RECEIPT_BATCH_INTERVAL:30s}
       size: ${RECEIPT_BATCH_SIZE:50}
+    shipment:
+      interval: ${SHIPMENT_BATCH_INTERVAL:30s}
+      size: ${SHIPMENT_BATCH_SIZE:50}
   tables:
     order: ORDER_TB
     shipment: SHIPMENT_TB
