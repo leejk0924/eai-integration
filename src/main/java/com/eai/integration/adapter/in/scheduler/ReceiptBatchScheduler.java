@@ -5,7 +5,6 @@ import com.eai.integration.config.ReceiptBatchProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.TriggerContext;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
@@ -20,12 +19,7 @@ public class ReceiptBatchScheduler implements SchedulingConfigurer {
     private final ReceiptBatchProperties properties;
     private final Clock clock;
 
-    @Autowired
-    public ReceiptBatchScheduler(UploadReceiptsUseCase useCase, ReceiptBatchProperties properties) {
-        this(useCase, properties, Clock.systemDefaultZone());
-    }
-
-    ReceiptBatchScheduler(UploadReceiptsUseCase useCase, ReceiptBatchProperties properties, Clock clock) {
+    public ReceiptBatchScheduler(UploadReceiptsUseCase useCase, ReceiptBatchProperties properties, Clock clock) {
         this.useCase = useCase;
         this.properties = properties;
         this.clock = clock;
