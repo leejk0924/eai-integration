@@ -24,7 +24,7 @@ public class ProcessOrderFileService implements ProcessOrderFileUseCase {
             return;
         }
         try {
-            processor.process(storage.path(FileStage.PROCESSING, fileId));
+            processor.process(fileId, storage.path(FileStage.PROCESSING, fileId));
         } catch (RuntimeException e) {
             log.error(StageLog.failure(fileId, "process", name(FileStage.PROCESSING), name(FileStage.PROCESSING), e), e);
             move(fileId, "fail-processing", FileStage.PROCESSING, FileStage.ERROR);

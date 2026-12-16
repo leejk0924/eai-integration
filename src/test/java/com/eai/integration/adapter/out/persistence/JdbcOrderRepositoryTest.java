@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.eai.integration.adapter.out.xml.XmlOrderFileParser;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.application.service.OrderFileProcessor;
+import com.eai.integration.application.service.StageLog;
 import com.eai.integration.config.ApplicantProperties;
 import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.OrderStatus;
+import com.eai.integration.support.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -110,6 +112,26 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 저장된_주문마다_파일_traceId와_실제_orderId_상태로_save_order_로그를_남긴다() throws Exception {
+        try (LogCapture capture = new LogCapture(OrderFileProcessor.class)) {
+            processor.process("T1", write("""
+                    <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>셔츠</ITEM_NAME><PRICE>1000</PRICE></ITEM>
+                    <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I2</ITEM_ID><ITEM_NAME>바지</ITEM_NAME></ITEM>
+                    <HEADER><USER_ID>U1</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>
+                    """));
+
+            assertThat(capture.messages()).containsExactly(
+                    StageLog.success("T1", "A001", "save-order", "NEW", "RECEIVED"),
+                    StageLog.success("T1", "A002", "save-order", "NEW", "INVALID_ITEM"));
+        }
+    }
+
+    @Test
+    void 저장한_주문의_ORDER_ID를_입력_순서대로_돌려준다() {
+        assertThat(repository.saveAll(List.of(order("I1", "1000"), order("I2", "2000")))).containsExactly("A001", "A002");
+    }
+
+    @Test
     void 다른_APPLICANT_KEY의_주문은_채번에_영향을_주지_않는다() {
         jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('B005', 'OTHER_" + key + "', 'RECEIVED')").update();
 
@@ -130,7 +152,7 @@ class JdbcOrderRepositoryTest {
 
     @Test
     void 고객별_NAME과_ADDRESS를_각_주문에_저장한다() throws Exception {
-        processor.process(write("""
+        processor.process("order", write("""
                 <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>셔츠</ITEM_NAME><PRICE>1000</PRICE></ITEM>
                 <HEADER><USER_ID>U2</USER_ID><NAME>이영희</NAME><ADDRESS>부산</ADDRESS></HEADER>
                 <ITEM><USER_ID>U2</USER_ID><ITEM_ID>I2</ITEM_ID><ITEM_NAME>바지</ITEM_NAME><PRICE>2000</PRICE></ITEM>
@@ -151,7 +173,7 @@ class JdbcOrderRepositoryTest {
     @Test
     void 컬럼_길이를_넘는_값은_줄여서_저장하고_파일_전체를_저장한다() throws Exception {
         String longName = "가".repeat(60);
-        processor.process(write("""
+        processor.process("order", write("""
                 <HEADER><USER_ID>U1</USER_ID><NAME>김철수</NAME><ADDRESS>서울</ADDRESS></HEADER>
                 <ITEM><USER_ID>U1</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>%s</ITEM_NAME><PRICE>1000</PRICE></ITEM>
                 <ITEM><USER_ID>U1</USER_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>%s</PRICE></ITEM>
@@ -174,7 +196,7 @@ class JdbcOrderRepositoryTest {
         }
         xml.append("<ITEM><USER_ID>U1</USER_ID><ITEM_NAME>모자</ITEM_NAME><PRICE>500</PRICE></ITEM>");
 
-        processor.process(write(xml.toString()));
+        processor.process("order", write(xml.toString()));
 
         Map<String, Long> counts = new HashMap<>();
         rows().forEach(r -> counts.merge((String) r.get("STATUS"), 1L, Long::sum));

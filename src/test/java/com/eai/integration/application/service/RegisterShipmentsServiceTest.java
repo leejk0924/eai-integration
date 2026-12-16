@@ -22,7 +22,8 @@ class RegisterShipmentsServiceTest {
 
     final OrderRepository orders = new OrderRepository() {
         @Override
-        public void saveAll(List<NewOrder> orders) {
+        public List<String> saveAll(List<NewOrder> orders) {
+            return List.of();
         }
 
         @Override

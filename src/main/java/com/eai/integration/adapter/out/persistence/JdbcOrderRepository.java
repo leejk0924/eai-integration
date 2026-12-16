@@ -6,6 +6,7 @@ import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderId;
 import com.eai.integration.domain.OrderStatus;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -24,16 +25,19 @@ public class JdbcOrderRepository implements OrderRepository {
 
     @Override
     @Transactional
-    public void saveAll(List<NewOrder> orders) {
+    public List<String> saveAll(List<NewOrder> orders) {
         String orderId = jdbc.sql("SELECT MAX(ORDER_ID) FROM ORDER_TB WHERE APPLICANT_KEY = :key")
                 .param("key", applicantKey)
                 .query(String.class)
                 .optional()
                 .orElse(null);
+        List<String> orderIds = new ArrayList<>();
         for (NewOrder order : orders) {
             orderId = OrderId.next(orderId);
             insert(orderId, order);
+            orderIds.add(orderId);
         }
+        return orderIds;
     }
 
     @Override

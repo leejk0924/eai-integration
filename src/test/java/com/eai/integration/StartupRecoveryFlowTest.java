@@ -76,7 +76,7 @@ class StartupRecoveryFlowTest {
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
         OrderFileProcessor processor = new OrderFileProcessor(null, null) {
             @Override
-            public void process(Path file) {
+            public void process(String fileId, Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));
                 try {
                     Thread.sleep(20);
@@ -106,7 +106,7 @@ class StartupRecoveryFlowTest {
         List<String> processed = Collections.synchronizedList(new ArrayList<>());
         OrderFileProcessor processor = new OrderFileProcessor(null, null) {
             @Override
-            public void process(Path file) {
+            public void process(String fileId, Path file) {
                 processed.add(file.getFileName().toString().replace(".xml", ""));
             }
         };
