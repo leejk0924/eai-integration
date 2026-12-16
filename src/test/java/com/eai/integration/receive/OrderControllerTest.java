@@ -28,7 +28,7 @@ class OrderControllerTest {
     @BeforeEach
     void setUp() {
         OrderFileStore store = new OrderFileStore(new StorageProperties(baseDir));
-        controller = new OrderController(new XmlWellFormedValidator(), store);
+        controller = new OrderController(new XmlWellFormedValidator(), store, event -> {});
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
