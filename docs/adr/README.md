@@ -1,0 +1,11 @@
+# 설계 결정 기록 (ADR)
+
+각 문서는 제목, 상태, 배경, 결정, 결과, 결과 기준, 결정 대안으로 구성한다.
+
+| 번호 | 제목 | 상태 |
+|---|---|---|
+| [0001](0001-integration-architecture.md) | 연계 구조: 단일 애플리케이션, 파일 inbox, Spring Event | 승인됨 |
+| [0002](0002-jdbc-client.md) | 데이터 접근: JdbcClient | 승인됨 |
+| [0003](0003-status-tracking.md) | 처리 단계 추적: STATUS 이름, 파일 디렉터리, JSON 로그 | 승인됨 |
+| [0004](0004-id-generation.md) | ID 채번: MAX+1 | 승인됨 |
+| [0005](0005-scope-and-limitations.md) | 제외 범위와 알려진 한계 | 승인됨 |
