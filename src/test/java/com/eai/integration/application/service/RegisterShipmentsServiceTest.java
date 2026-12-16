@@ -18,6 +18,7 @@ class RegisterShipmentsServiceTest {
     final Map<String, Order> store = new LinkedHashMap<>();
     final List<String> registered = new ArrayList<>();
     final List<String> failing = new ArrayList<>();
+    volatile OrderStatus failUpdateTo;
 
     final OrderRepository orders = new OrderRepository() {
         @Override
@@ -32,6 +33,9 @@ class RegisterShipmentsServiceTest {
         @Override
         public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
             Order o = store.get(orderId);
+            if (to == failUpdateTo) {
+                throw new IllegalStateException("DB 장애");
+            }
             if (o.status() != from) {
                 return false;
             }
@@ -86,6 +90,19 @@ class RegisterShipmentsServiceTest {
         service.registerShipments(10);
 
         assertThat(status("A001")).isEqualTo(OrderStatus.SHIPMENT_FAILED);
+        assertThat(status("A002")).isEqualTo(OrderStatus.SHIPPED);
+    }
+
+    @Test
+    void 실패_기록이_예외여도_다음_주문은_계속_처리한다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADED);
+        put("A002", OrderStatus.RECEIPT_UPLOADED);
+        failing.add("A001");
+        failUpdateTo = OrderStatus.SHIPMENT_FAILED;
+
+        service.registerShipments(10);
+
+        assertThat(status("A001")).isEqualTo(OrderStatus.RECEIPT_UPLOADED);
         assertThat(status("A002")).isEqualTo(OrderStatus.SHIPPED);
     }
 

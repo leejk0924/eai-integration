@@ -102,6 +102,22 @@ class JdbcShipmentRepositoryTest {
     }
 
     @Test
+    void 채번은_내_지원자_키의_최댓값만_따르고_주문_번호와_독립이다() {
+        jdbc.sql("INSERT INTO SHIPMENT_TB (SHIPMENT_ID, APPLICANT_KEY) VALUES ('A999', :key)").param("key", key).update();
+        jdbc.sql("INSERT INTO SHIPMENT_TB (SHIPMENT_ID, APPLICANT_KEY) VALUES ('C010', :key)").param("key", "OTHER_" + key).update();
+        Order mine = order("D007", OrderStatus.RECEIPT_UPLOADED);
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('D007', :key, 'RECEIPT_UPLOADED')")
+                .param("key", "OTHER_" + key).update();
+
+        assertThat(repository.register(mine)).isTrue();
+
+        assertThat(shipments()).extracting(r -> r.get("SHIPMENT_ID")).containsExactly("A999", "B001");
+        assertThat(shipments().get(1)).containsEntry("ORDER_ID", "D007");
+        assertThat(jdbc.sql("SELECT STATUS FROM ORDER_TB WHERE ORDER_ID = 'D007' AND APPLICANT_KEY = :key")
+                .param("key", "OTHER_" + key).query(String.class).single()).isEqualTo("RECEIPT_UPLOADED");
+    }
+
+    @Test
     void 상태가_이미_바뀐_주문은_등록하지_않는다() {
         assertThat(repository.register(order("A001", OrderStatus.SHIPPED))).isFalse();
 
