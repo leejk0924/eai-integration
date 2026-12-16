@@ -136,6 +136,42 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 상태_조건이_맞을_때만_갱신하고_다른_지원자_행은_건드리지_않는다() {
+        String other = "OTHER_" + key;
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('A001', '" + other + "', 'RECEIPT_FAILED')").update();
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('A001', '" + key + "', 'RECEIPT_FAILED')").update();
+
+        assertThat(repository.updateStatus("A001", OrderStatus.SHIPMENT_FAILED, OrderStatus.RECEIPT_UPLOADED)).isFalse();
+        assertThat(repository.updateStatus("A001", OrderStatus.RECEIPT_FAILED, OrderStatus.RECEIVED)).isTrue();
+        assertThat(repository.updateStatus("A001", OrderStatus.RECEIPT_FAILED, OrderStatus.RECEIVED)).isFalse();
+
+        assertThat(statusOf("A001", key)).isEqualTo("RECEIVED");
+        assertThat(statusOf("A001", other)).isEqualTo("RECEIPT_FAILED");
+    }
+
+    @Test
+    void 배치가_상태를_진전시킨_뒤의_재처리_갱신은_덮어쓰지_않는다() {
+        jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, STATUS) VALUES ('A001', '" + key + "', 'SHIPPED')").update();
+
+        assertThat(repository.updateStatus("A001", OrderStatus.SHIPMENT_FAILED, OrderStatus.RECEIPT_UPLOADED)).isFalse();
+
+        assertThat(statusOf("A001", key)).isEqualTo("SHIPPED");
+    }
+
+    @Test
+    void 상태별_목록은_마지막_orderId_이후를_ORDER_ID_순으로_읽는다() {
+        repository.saveAll(List.of(order("I1", "1000"), order("I2", "2000"), order("I3", "3000")));
+
+        assertThat(repository.findByStatusAfter(OrderStatus.RECEIVED, "", 2)).extracting("orderId").containsExactly("A001", "A002");
+        assertThat(repository.findByStatusAfter(OrderStatus.RECEIVED, "A002", 2)).extracting("orderId").containsExactly("A003");
+    }
+
+    private String statusOf(String orderId, String applicantKey) {
+        return jdbc.sql("SELECT STATUS FROM ORDER_TB WHERE ORDER_ID = :id AND APPLICANT_KEY = :key")
+                .param("id", orderId).param("key", applicantKey).query(String.class).single();
+    }
+
+    @Test
     void 저장한_주문의_ORDER_ID를_입력_순서대로_돌려준다() {
         assertThat(repository.saveAll(List.of(order("I1", "1000"), order("I2", "2000")))).containsExactly("A001", "A002");
     }

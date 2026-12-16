@@ -14,5 +14,7 @@ public interface OrderRepository {
 
     List<Order> findByStatus(OrderStatus status, int limit);
 
+    List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit);
+
     boolean updateStatus(String orderId, OrderStatus from, OrderStatus to);
 }

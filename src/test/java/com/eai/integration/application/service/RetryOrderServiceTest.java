@@ -1,6 +1,7 @@
 package com.eai.integration.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eai.integration.application.port.in.RetryOrderUseCase.RetryResult;
 import com.eai.integration.application.port.out.OrderRepository;
@@ -18,6 +19,7 @@ class RetryOrderServiceTest {
 
     final Map<String, Order> store = new LinkedHashMap<>();
     boolean changeBeforeUpdate;
+    boolean failUpdate;
 
     final OrderRepository repository = new OrderRepository() {
         @Override
@@ -36,7 +38,15 @@ class RetryOrderServiceTest {
         }
 
         @Override
+        public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
+            return store.values().stream().filter(o -> o.status() == status && o.orderId().compareTo(afterOrderId) > 0).limit(limit).toList();
+        }
+
+        @Override
         public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
+            if (failUpdate) {
+                throw new IllegalStateException("DB 장애");
+            }
             if (changeBeforeUpdate) {
                 put(orderId, OrderStatus.SHIPPED);
             }
@@ -112,5 +122,20 @@ class RetryOrderServiceTest {
             assertThat(capture.messages().get(0)).contains("\"orderId\":\"A001\"", "\"step\":\"retry-order\"",
                     "\"from\":\"RECEIPT_FAILED\"", "\"to\":\"RECEIVED\"", "\"result\":\"success\"");
         }
+    }
+
+    @Test
+    void 갱신이_예외로_실패하면_실패_로그를_남기고_예외를_다시_던진다() {
+        put("A001", OrderStatus.RECEIPT_FAILED);
+        failUpdate = true;
+
+        try (LogCapture capture = new LogCapture(RetryOrderService.class)) {
+            assertThatThrownBy(() -> service.retry("A001")).isInstanceOf(IllegalStateException.class);
+
+            assertThat(capture.messages()).hasSize(1);
+            assertThat(capture.messages().get(0)).contains("\"orderId\":\"A001\"", "\"step\":\"retry-order\"",
+                    "\"from\":\"RECEIPT_FAILED\"", "\"to\":\"RECEIVED\"", "\"result\":\"failed\"", "DB 장애");
+        }
+        assertThat(store.get("A001").status()).isEqualTo(OrderStatus.RECEIPT_FAILED);
     }
 }

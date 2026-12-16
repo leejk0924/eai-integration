@@ -71,6 +71,22 @@ public class JdbcOrderRepository implements OrderRepository {
     }
 
     @Override
+    public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
+        return jdbc.sql("""
+                        SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS
+                        FROM ORDER_TB
+                        WHERE APPLICANT_KEY = :key AND STATUS = :status AND (:after IS NULL OR ORDER_ID > :after)
+                        ORDER BY ORDER_ID
+                        FETCH FIRST :limit ROWS ONLY""")
+                .param("key", applicantKey)
+                .param("status", status.name())
+                .param("after", afterOrderId)
+                .param("limit", limit)
+                .query(JdbcOrderRepository::toOrder)
+                .list();
+    }
+
+    @Override
     public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
         return jdbc.sql("UPDATE ORDER_TB SET STATUS = :to WHERE ORDER_ID = :orderId AND APPLICANT_KEY = :key AND STATUS = :from")
                 .param("to", to.name())

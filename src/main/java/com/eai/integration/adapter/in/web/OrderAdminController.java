@@ -1,6 +1,7 @@
 package com.eai.integration.adapter.in.web;
 
 import com.eai.integration.application.port.in.QueryOrdersUseCase;
+import com.eai.integration.application.port.in.QueryOrdersUseCase.OrderPage;
 import com.eai.integration.application.port.in.RetryOrderUseCase;
 import com.eai.integration.application.port.in.RetryOrderUseCase.RetryResult;
 import com.eai.integration.domain.Order;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderAdminController {
 
     private static final int MAX_LIMIT = 1000;
+    private static final String HAS_MORE_HEADER = "X-Has-More";
 
     private final QueryOrdersUseCase queries;
     private final RetryOrderUseCase retries;
@@ -36,8 +38,14 @@ public class OrderAdminController {
     }
 
     @GetMapping
-    public List<OrderResponse> findByStatus(@RequestParam OrderStatus status, @RequestParam(defaultValue = "100") int limit) {
-        return queries.findByStatus(status, Math.clamp(limit, 1, MAX_LIMIT)).stream().map(OrderResponse::from).toList();
+    public ResponseEntity<List<OrderResponse>> findByStatus(
+            @RequestParam OrderStatus status,
+            @RequestParam(defaultValue = "") String after,
+            @RequestParam(defaultValue = "100") int limit) {
+        OrderPage page = queries.findByStatus(status, after, Math.clamp(limit, 1, MAX_LIMIT));
+        return ResponseEntity.ok()
+                .header(HAS_MORE_HEADER, String.valueOf(page.hasMore()))
+                .body(page.orders().stream().map(OrderResponse::from).toList());
     }
 
     @PostMapping("/{orderId}/retry")

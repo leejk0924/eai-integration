@@ -21,7 +21,9 @@ public class QueryOrdersService implements QueryOrdersUseCase {
     }
 
     @Override
-    public List<Order> findByStatus(OrderStatus status, int limit) {
-        return orders.findByStatus(status, limit);
+    public OrderPage findByStatus(OrderStatus status, String afterOrderId, int limit) {
+        List<Order> found = orders.findByStatusAfter(status, afterOrderId, limit + 1);
+        boolean hasMore = found.size() > limit;
+        return new OrderPage(hasMore ? found.subList(0, limit) : found, hasMore);
     }
 }

@@ -44,6 +44,11 @@ class UploadReceiptsServiceTest {
         }
 
         @Override
+        public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
+            return store.values().stream().filter(o -> o.status() == status && o.orderId().compareTo(afterOrderId) > 0).limit(limit).toList();
+        }
+
+        @Override
         public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
             Order o = store.get(orderId);
             if (to == failUpdateTo) {

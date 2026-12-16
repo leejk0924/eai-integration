@@ -9,5 +9,8 @@ public interface QueryOrdersUseCase {
 
     Optional<Order> find(String orderId);
 
-    List<Order> findByStatus(OrderStatus status, int limit);
+    OrderPage findByStatus(OrderStatus status, String afterOrderId, int limit);
+
+    record OrderPage(List<Order> orders, boolean hasMore) {
+    }
 }

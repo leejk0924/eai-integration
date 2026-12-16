@@ -2,6 +2,7 @@ package com.eai.integration.adapter.in.web;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +23,7 @@ class OrderAdminControllerTest {
 
     final Order order = new Order("A001", "U1", "I1", "김철수", "서울", "셔츠", "1000", OrderStatus.RECEIPT_FAILED);
     final List<Integer> requestedLimits = new ArrayList<>();
+    final List<String> requestedAfters = new ArrayList<>();
     RetryResult retryResult;
     MockMvc mockMvc;
 
@@ -34,9 +36,10 @@ class OrderAdminControllerTest {
             }
 
             @Override
-            public List<Order> findByStatus(OrderStatus status, int limit) {
+            public OrderPage findByStatus(OrderStatus status, String afterOrderId, int limit) {
                 requestedLimits.add(limit);
-                return status == OrderStatus.RECEIPT_FAILED ? List.of(order) : List.of();
+                requestedAfters.add(afterOrderId);
+                return new OrderPage(status == OrderStatus.RECEIPT_FAILED ? List.of(order) : List.of(), status == OrderStatus.INVALID_ITEM);
             }
         };
         RetryOrderUseCase retries = orderId -> retryResult;
@@ -66,6 +69,17 @@ class OrderAdminControllerTest {
         mockMvc.perform(get("/api/orders").param("status", "SHIPPED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void after를_넘기고_남은_주문이_있으면_X_Has_More가_true다() throws Exception {
+        mockMvc.perform(get("/api/orders").param("status", "RECEIPT_FAILED").param("after", "A005"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Has-More", "false"));
+        mockMvc.perform(get("/api/orders").param("status", "INVALID_ITEM"))
+                .andExpect(header().string("X-Has-More", "true"));
+
+        org.assertj.core.api.Assertions.assertThat(requestedAfters).containsExactly("A005", "");
     }
 
     @Test

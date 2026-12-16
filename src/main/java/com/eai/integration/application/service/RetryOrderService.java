@@ -36,7 +36,14 @@ public class RetryOrderService implements RetryOrderUseCase {
             return new RetryResult.NotRetryable(from);
         }
         String traceId = UUID.randomUUID().toString();
-        if (!orders.updateStatus(orderId, from, to)) {
+        boolean updated;
+        try {
+            updated = orders.updateStatus(orderId, from, to);
+        } catch (RuntimeException e) {
+            log.error(StageLog.failure(traceId, orderId, RETRY_STEP, from.name(), to.name(), e), e);
+            throw e;
+        }
+        if (!updated) {
             log.warn(StageLog.failure(traceId, orderId, RETRY_STEP, from.name(), to.name(), new IllegalStateException("상태가 이미 바뀌어 재처리하지 않았다")));
             return new RetryResult.Conflict();
         }
