@@ -12,6 +12,10 @@ eai:
     queue-capacity: ${EXECUTOR_QUEUE_CAPACITY:3}
   storage:
     base-dir: ${STORAGE_BASE_DIR:data}
+  batch:
+    receipt:
+      interval: ${RECEIPT_BATCH_INTERVAL:30s}
+      size: ${RECEIPT_BATCH_SIZE:50}
   tables:
     order: ORDER_TB
     shipment: SHIPMENT_TB

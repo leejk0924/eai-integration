@@ -3,7 +3,9 @@ package com.eai.integration.adapter.out.persistence;
 import com.eai.integration.application.port.out.OrderRepository;
 import com.eai.integration.config.ApplicantProperties;
 import com.eai.integration.domain.NewOrder;
+import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderId;
+import com.eai.integration.domain.OrderStatus;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -32,6 +34,39 @@ public class JdbcOrderRepository implements OrderRepository {
             orderId = OrderId.next(orderId);
             insert(orderId, order);
         }
+    }
+
+    @Override
+    public List<Order> findByStatus(OrderStatus status, int limit) {
+        return jdbc.sql("""
+                        SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS
+                        FROM ORDER_TB
+                        WHERE APPLICANT_KEY = :key AND STATUS = :status
+                        ORDER BY ORDER_ID
+                        FETCH FIRST :limit ROWS ONLY""")
+                .param("key", applicantKey)
+                .param("status", status.name())
+                .param("limit", limit)
+                .query((rs, rowNum) -> new Order(
+                        rs.getString("ORDER_ID"),
+                        rs.getString("USER_ID"),
+                        rs.getString("ITEM_ID"),
+                        rs.getString("NAME"),
+                        rs.getString("ADDRESS"),
+                        rs.getString("ITEM_NAME"),
+                        rs.getString("PRICE"),
+                        OrderStatus.valueOf(rs.getString("STATUS"))))
+                .list();
+    }
+
+    @Override
+    public boolean updateStatus(String orderId, OrderStatus from, OrderStatus to) {
+        return jdbc.sql("UPDATE ORDER_TB SET STATUS = :to WHERE ORDER_ID = :orderId AND APPLICANT_KEY = :key AND STATUS = :from")
+                .param("to", to.name())
+                .param("orderId", orderId)
+                .param("key", applicantKey)
+                .param("from", from.name())
+                .update() == 1;
     }
 
     private void insert(String orderId, NewOrder order) {
