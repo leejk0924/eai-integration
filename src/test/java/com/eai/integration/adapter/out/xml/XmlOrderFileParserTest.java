@@ -62,6 +62,13 @@ class XmlOrderFileParserTest {
     }
 
     @Test
+    void 필드_안에_자식_요소가_있으면_값을_무효로_본다() throws Exception {
+        ParsedOrderFile result = parse("<ITEM><USER_ID>U1</USER_ID><PRICE>1<x>오류</x>2</PRICE></ITEM>");
+
+        assertThat(result.items()).containsExactly(new OrderItem("U1", null, null, null));
+    }
+
+    @Test
     void XML_선언과_BOM이_있어도_파싱한다() throws Exception {
         ParsedOrderFile result = parse((char) 0xFEFF + "<?xml version=\"1.0\" encoding=\"UTF-8\"?><HEADER><USER_ID>U1</USER_ID></HEADER>");
 

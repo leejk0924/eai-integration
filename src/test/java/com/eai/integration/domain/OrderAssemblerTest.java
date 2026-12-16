@@ -1,0 +1,55 @@
+package com.eai.integration.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class OrderAssemblerTest {
+
+    private static final OrderHeader HEADER = new OrderHeader("U1", "김철수", "서울");
+
+    private List<NewOrder> assemble(List<OrderHeader> headers, OrderItem... items) {
+        return OrderAssembler.assemble(new ParsedOrderFile(headers, List.of(items)));
+    }
+
+    @Test
+    void HEADER가_있으면_NAME과_ADDRESS를_채워_RECEIVED로_만든다() {
+        List<NewOrder> orders = assemble(List.of(HEADER), new OrderItem("U1", "I1", "셔츠", "1000"));
+
+        assertThat(orders).containsExactly(new NewOrder("U1", "I1", "김철수", "서울", "셔츠", "1000", OrderStatus.RECEIVED));
+    }
+
+    @Test
+    void HEADER가_없으면_CUSTOMER_NOT_FOUND다() {
+        List<NewOrder> orders = assemble(List.of(HEADER), new OrderItem("U9", "I1", "셔츠", "1000"));
+
+        assertThat(orders).extracting(NewOrder::status).containsExactly(OrderStatus.CUSTOMER_NOT_FOUND);
+        assertThat(orders.get(0).name()).isNull();
+    }
+
+    @Test
+    void 필수값이_없거나_PRICE가_숫자가_아니면_INVALID_ITEM이다() {
+        List<NewOrder> orders = assemble(List.of(HEADER),
+                new OrderItem("U1", null, "셔츠", "1000"),
+                new OrderItem("U1", "I1", null, "1000"),
+                new OrderItem("U1", "I1", "셔츠", null),
+                new OrderItem("U1", "I1", "셔츠", "천원"));
+
+        assertThat(orders).extracting(NewOrder::status).containsOnly(OrderStatus.INVALID_ITEM);
+    }
+
+    @Test
+    void INVALID_ITEM은_HEADER가_없어도_INVALID_ITEM이다() {
+        List<NewOrder> orders = assemble(List.of(), new OrderItem("U9", "I1", "셔츠", "abc"));
+
+        assertThat(orders).extracting(NewOrder::status).containsExactly(OrderStatus.INVALID_ITEM);
+    }
+
+    @Test
+    void HEADER가_ITEM_뒤에_와도_연결한다() {
+        List<NewOrder> orders = assemble(List.of(new OrderHeader("U2", "이영희", "부산")), new OrderItem("U2", "I1", "셔츠", "1000"));
+
+        assertThat(orders).extracting(NewOrder::status).containsExactly(OrderStatus.RECEIVED);
+    }
+}

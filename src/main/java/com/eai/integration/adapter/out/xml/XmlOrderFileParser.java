@@ -70,6 +70,7 @@ public class XmlOrderFileParser implements OrderFileParser {
         Map<String, String> fields = new HashMap<>();
         int depth = 1;
         String current = null;
+        boolean nested = false;
         StringBuilder text = new StringBuilder();
         while (depth > 0) {
             switch (reader.next()) {
@@ -78,6 +79,9 @@ public class XmlOrderFileParser implements OrderFileParser {
                     if (depth == 2) {
                         current = reader.getLocalName();
                         text.setLength(0);
+                        nested = false;
+                    } else if (depth > 2) {
+                        nested = true;
                     }
                 }
                 case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> {
@@ -88,7 +92,7 @@ public class XmlOrderFileParser implements OrderFileParser {
                 case XMLStreamConstants.END_ELEMENT -> {
                     if (depth == 2 && current != null) {
                         String value = text.toString().strip();
-                        fields.put(current, value.isEmpty() ? null : value);
+                        fields.put(current, nested || value.isEmpty() ? null : value);
                         current = null;
                     }
                     depth--;
