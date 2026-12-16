@@ -10,8 +10,9 @@ services:
       APP_USER_PASSWORD: eai
     volumes:
       # 최초 기동 시 APP_USER 스키마에 테이블을 만든다
-      - ./docker/oracle/init:/container-entrypoint-initdb.d:ro
-      - ./data/oracle:/opt/oracle/oradata
+      - ./docker/oracle/entrypoint:/container-entrypoint-initdb.d:ro
+      - ./docker/oracle/init/01-schema.sql:/schema/01-schema.sql:ro
+      - oracle-data:/opt/oracle/oradata
     healthcheck:
       test: ["CMD", "healthcheck.sh"]
       interval: 10s
@@ -29,3 +30,6 @@ services:
       MAX_PORT: 21010
     volumes:
       - ./data/ftp:/ftp/accounting
+
+volumes:
+  oracle-data:

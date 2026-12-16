@@ -13,4 +13,4 @@ eai:
     port: ${FTP_PORT:21}
     username: ${FTP_USERNAME:accounting}
     password: ${FTP_PASSWORD:accounting}
-    remote-dir: ${FTP_REMOTE_DIR:/}
+    remote-dir: ${FTP_REMOTE_DIR:/ftp/accounting}

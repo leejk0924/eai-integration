@@ -13,3 +13,4 @@
 | [0007](0007-startup-recovery.md) | 기동 시 복구 | 승인됨 |
 | [0008](0008-lombok.md) | Lombok 도입: 생성자 주입 보일러플레이트 제거 | 승인됨 |
 | [0009](0009-hexagonal-architecture.md) | 헥사고날 아키텍처와 의존 규칙 테스트 | 승인됨 |
+| [0010](0010-receipt-ftp-batch.md) | 영수증 FTP 업로드 배치 | 승인됨 |
