@@ -250,6 +250,33 @@ class JdbcOrderRepositoryTest {
     }
 
     @Test
+    void 같은_고객의_보류_주문_여러_건을_ORDER_ID_순으로_해소하고_중복_HEADER는_먼저_나온_값을_쓴다() throws Exception {
+        processor.process("first", write("<ITEM><USER_ID>USER16</USER_ID><ITEM_ID>I1</ITEM_ID><ITEM_NAME>셔츠</ITEM_NAME><PRICE>1000</PRICE></ITEM>"
+                + "<ITEM><USER_ID>USER16</USER_ID><ITEM_ID>I2</ITEM_ID><ITEM_NAME>바지</ITEM_NAME><PRICE>2000</PRICE></ITEM>"));
+        String longAddress = "가".repeat(40);
+
+        try (LogCapture capture = new LogCapture(OrderFileProcessor.class)) {
+            processor.process("second", write("<HEADER><USER_ID>USER16</USER_ID><NAME>김철수</NAME><ADDRESS>" + longAddress + "</ADDRESS></HEADER>"
+                    + "<HEADER><USER_ID>USER16</USER_ID><NAME>이영희</NAME><ADDRESS>부산</ADDRESS></HEADER>"));
+
+            assertThat(capture.messages()).containsExactly(
+                    StageLog.success("second", "A001", "resolve-customer", "CUSTOMER_NOT_FOUND", "RECEIVED"),
+                    StageLog.success("second", "A002", "resolve-customer", "CUSTOMER_NOT_FOUND", "RECEIVED"));
+        }
+
+        List<Map<String, Object>> rows = rows();
+        assertThat(rows).extracting(r -> r.get("NAME")).containsExactly("김철수", "김철수");
+        assertThat((String) rows.get(0).get("ADDRESS")).endsWith("...").startsWith("가가가");
+
+        try (LogCapture capture = new LogCapture(OrderFileProcessor.class)) {
+            processor.process("third", write("<HEADER><USER_ID>USER16</USER_ID><NAME>박민수</NAME><ADDRESS>대구</ADDRESS></HEADER>"));
+
+            assertThat(capture.messages()).isEmpty();
+        }
+        assertThat(rows()).extracting(r -> r.get("NAME")).containsExactly("김철수", "김철수");
+    }
+
+    @Test
     void 다른_지원자의_CUSTOMER_NOT_FOUND_주문은_바꾸지_않는다() throws Exception {
         String other = "OTHER_" + key;
         jdbc.sql("INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, USER_ID, STATUS) VALUES ('A001', '" + other + "', 'USER16', 'CUSTOMER_NOT_FOUND')").update();
