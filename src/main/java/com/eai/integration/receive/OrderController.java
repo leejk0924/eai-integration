@@ -21,7 +21,9 @@ public class OrderController {
         this.store = store;
     }
 
-    @PostMapping(consumes = {MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE})
+    @PostMapping(
+            consumes = {MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE},
+            produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, String>> receive(@RequestBody byte[] content) {
         if (!validator.isWellFormed(content)) {
             return ResponseEntity.badRequest().body(Map.of("error", "XML 형식이 올바르지 않습니다"));

@@ -10,6 +10,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OrderControllerTest {
 
@@ -18,10 +23,13 @@ class OrderControllerTest {
 
     OrderController controller;
 
+    MockMvc mockMvc;
+
     @BeforeEach
     void setUp() {
         OrderFileStore store = new OrderFileStore(new StorageProperties(baseDir));
         controller = new OrderController(new XmlWellFormedValidator(), store);
+        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
     private long inboxFileCount() throws Exception {
@@ -48,5 +56,59 @@ class OrderControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(inboxFileCount()).isZero();
+    }
+
+    @Test
+    void HTTP로_정상_XML을_보내면_202이고_다중_루트와_선언을_원본_그대로_저장한다() throws Exception {
+        byte[] xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><HEADER><USER_ID>U1</USER_ID></HEADER>\n<ITEM/>".getBytes(StandardCharsets.UTF_8);
+
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_XML).content(xml))
+                .andExpect(status().isAccepted());
+
+        try (Stream<Path> files = Files.list(baseDir.resolve("inbox"))) {
+            Path saved = files.findFirst().orElseThrow();
+            assertThat(Files.readAllBytes(saved)).isEqualTo(xml);
+        }
+    }
+
+    @Test
+    void HTTP로_일반_문자열을_보내면_400이고_파일을_남기지_않는다() throws Exception {
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_XML).content("hello"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(inboxFileCount()).isZero();
+    }
+
+    @Test
+    void XML을_응답으로_요구하면_파일을_저장하기_전에_406이다() throws Exception {
+        mockMvc.perform(post("/api/orders")
+                        .contentType(MediaType.APPLICATION_XML)
+                        .accept(MediaType.APPLICATION_XML)
+                        .content("<ITEM/>"))
+                .andExpect(status().isNotAcceptable());
+
+        assertThat(inboxFileCount()).isZero();
+    }
+
+    @Test
+    void XML이_아닌_콘텐츠_타입은_415이고_파일을_남기지_않는다() throws Exception {
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+
+        assertThat(inboxFileCount()).isZero();
+    }
+
+    @Test
+    void 저장에_실패하면_예외를_던지고_임시_파일을_남기지_않는다() throws Exception {
+        Files.delete(baseDir.resolve("inbox"));
+        Files.createFile(baseDir.resolve("inbox"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.receive("<ITEM/>".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(java.io.UncheckedIOException.class);
+
+        assertThat(Files.isRegularFile(baseDir.resolve("inbox"))).isTrue();
+        try (Stream<Path> files = Files.walk(baseDir)) {
+            assertThat(files.filter(p -> p.toString().endsWith(".tmp"))).isEmpty();
+        }
     }
 }

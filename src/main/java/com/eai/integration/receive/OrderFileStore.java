@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +16,7 @@ public class OrderFileStore {
         INBOX, PROCESSING, DONE, ERROR;
 
         String directoryName() {
-            return name().toLowerCase();
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -42,9 +43,18 @@ public class OrderFileStore {
             Files.write(temp, content);
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
+            deleteQuietly(temp, e);
             throw new UncheckedIOException(e);
         }
         return fileId;
+    }
+
+    private void deleteQuietly(Path temp, IOException cause) {
+        try {
+            Files.deleteIfExists(temp);
+        } catch (IOException suppressed) {
+            cause.addSuppressed(suppressed);
+        }
     }
 
     public Path path(Stage stage, String fileId) {
