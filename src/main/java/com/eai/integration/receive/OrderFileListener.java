@@ -1,6 +1,7 @@
 package com.eai.integration.receive;
 
 import com.eai.integration.receive.OrderFileStore.Stage;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -24,19 +25,31 @@ public class OrderFileListener {
     @EventListener
     public void handle(OrderFileReceivedEvent event) {
         String fileId = event.fileId();
-        try {
-            store.move(fileId, Stage.INBOX, Stage.PROCESSING);
-        } catch (RuntimeException e) {
-            log.error("fileId={} step=inbox-to-processing result=failed", fileId, e);
+        if (!move(fileId, "start-processing", Stage.INBOX, Stage.PROCESSING)) {
             return;
         }
         try {
             processor.process(store.path(Stage.PROCESSING, fileId));
-            store.move(fileId, Stage.PROCESSING, Stage.DONE);
-            log.info("fileId={} step=processing-to-done result=success", fileId);
         } catch (RuntimeException e) {
-            log.error("fileId={} step=processing-to-error result=failed", fileId, e);
-            store.move(fileId, Stage.PROCESSING, Stage.ERROR);
+            log.error(StageLog.failure(fileId, "process", name(Stage.PROCESSING), name(Stage.PROCESSING), e), e);
+            move(fileId, "fail-processing", Stage.PROCESSING, Stage.ERROR);
+            return;
         }
+        move(fileId, "complete-processing", Stage.PROCESSING, Stage.DONE);
+    }
+
+    private boolean move(String fileId, String step, Stage from, Stage to) {
+        try {
+            store.move(fileId, from, to);
+        } catch (RuntimeException e) {
+            log.error(StageLog.failure(fileId, step, name(from), name(to), e), e);
+            return false;
+        }
+        log.info(StageLog.success(fileId, step, name(from), name(to)));
+        return true;
+    }
+
+    private static String name(Stage stage) {
+        return stage.name().toLowerCase(Locale.ROOT);
     }
 }
