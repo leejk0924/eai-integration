@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class RegisterShipmentsServiceTest {
@@ -27,8 +28,18 @@ class RegisterShipmentsServiceTest {
         }
 
         @Override
+        public Optional<Order> find(String orderId) {
+            return Optional.ofNullable(store.get(orderId));
+        }
+
+        @Override
         public List<Order> findByStatus(OrderStatus status, int limit) {
             return store.values().stream().filter(o -> o.status() == status).limit(limit).toList();
+        }
+
+        @Override
+        public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
+            return store.values().stream().filter(o -> o.status() == status && o.orderId().compareTo(afterOrderId) > 0).limit(limit).toList();
         }
 
         @Override

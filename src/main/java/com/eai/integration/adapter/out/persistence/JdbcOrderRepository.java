@@ -6,8 +6,11 @@ import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderId;
 import com.eai.integration.domain.OrderStatus;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,18 @@ public class JdbcOrderRepository implements OrderRepository {
     }
 
     @Override
+    public Optional<Order> find(String orderId) {
+        return jdbc.sql("""
+                        SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS
+                        FROM ORDER_TB
+                        WHERE APPLICANT_KEY = :key AND ORDER_ID = :orderId""")
+                .param("key", applicantKey)
+                .param("orderId", orderId)
+                .query(JdbcOrderRepository::toOrder)
+                .optional();
+    }
+
+    @Override
     public List<Order> findByStatus(OrderStatus status, int limit) {
         return jdbc.sql("""
                         SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS
@@ -51,15 +66,23 @@ public class JdbcOrderRepository implements OrderRepository {
                 .param("key", applicantKey)
                 .param("status", status.name())
                 .param("limit", limit)
-                .query((rs, rowNum) -> new Order(
-                        rs.getString("ORDER_ID"),
-                        rs.getString("USER_ID"),
-                        rs.getString("ITEM_ID"),
-                        rs.getString("NAME"),
-                        rs.getString("ADDRESS"),
-                        rs.getString("ITEM_NAME"),
-                        rs.getString("PRICE"),
-                        OrderStatus.valueOf(rs.getString("STATUS"))))
+                .query(JdbcOrderRepository::toOrder)
+                .list();
+    }
+
+    @Override
+    public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
+        return jdbc.sql("""
+                        SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS
+                        FROM ORDER_TB
+                        WHERE APPLICANT_KEY = :key AND STATUS = :status AND (:after IS NULL OR ORDER_ID > :after)
+                        ORDER BY ORDER_ID
+                        FETCH FIRST :limit ROWS ONLY""")
+                .param("key", applicantKey)
+                .param("status", status.name())
+                .param("after", afterOrderId)
+                .param("limit", limit)
+                .query(JdbcOrderRepository::toOrder)
                 .list();
     }
 
@@ -71,6 +94,18 @@ public class JdbcOrderRepository implements OrderRepository {
                 .param("key", applicantKey)
                 .param("from", from.name())
                 .update() == 1;
+    }
+
+    private static Order toOrder(ResultSet rs, int rowNum) throws SQLException {
+        return new Order(
+                rs.getString("ORDER_ID"),
+                rs.getString("USER_ID"),
+                rs.getString("ITEM_ID"),
+                rs.getString("NAME"),
+                rs.getString("ADDRESS"),
+                rs.getString("ITEM_NAME"),
+                rs.getString("PRICE"),
+                OrderStatus.valueOf(rs.getString("STATUS")));
     }
 
     private void insert(String orderId, NewOrder order) {

@@ -12,6 +12,7 @@ import com.eai.integration.domain.ParsedOrderFile;
 import com.eai.integration.support.LogCapture;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class OrderFileProcessorTest {
@@ -23,7 +24,17 @@ class OrderFileProcessorTest {
         }
 
         @Override
+        public Optional<Order> find(String orderId) {
+            return Optional.empty();
+        }
+
+        @Override
         public List<Order> findByStatus(OrderStatus status, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit) {
             return List.of();
         }
 

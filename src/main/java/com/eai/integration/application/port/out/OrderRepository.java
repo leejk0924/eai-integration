@@ -4,12 +4,17 @@ import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
 import java.util.List;
+import java.util.Optional;
 
 public interface OrderRepository {
 
     List<String> saveAll(List<NewOrder> orders);
 
+    Optional<Order> find(String orderId);
+
     List<Order> findByStatus(OrderStatus status, int limit);
+
+    List<Order> findByStatusAfter(OrderStatus status, String afterOrderId, int limit);
 
     boolean updateStatus(String orderId, OrderStatus from, OrderStatus to);
 }
