@@ -15,6 +15,7 @@
   - `adapter.in.web`, `adapter.in.event`, `adapter.in.startup`: 인바운드 어댑터. 포트 `in`만 호출한다. `startup`은 기동 시 스냅샷 수집과 복구 실행을 유스케이스에 연결한다.
   - `adapter.out.event`, `adapter.out.file`: 아웃바운드 어댑터. 포트 `out`을 구현한다.
   - `config`: 빈 조립과 설정 바인딩. 복구 서비스처럼 재시도 간격 같은 값을 주입해야 하는 서비스는 `application`이 Spring의 `@Autowired`를 쓸 수 없으므로 여기서 조립한다.
+- 서비스 빈 등록: 빈 의존성(포트)만 받는 서비스는 `@Service`와 생성자 주입으로 등록한다. 지원자 이름이나 재시도 간격 같은 설정값을 생성자에 넘겨야 하는 서비스는 `config`에서 `@Bean`으로 조립한다.
 - 도메인 이벤트(`OrderFileReceivedEvent`)는 도메인에 둔다. 아웃바운드 어댑터(`out.event`)가 발행하고 인바운드 어댑터(`in.event`)가 받는데, 어댑터끼리 서로 의존하면 안 되므로 둘이 공유하는 메시지 타입은 도메인이 가진다.
 - 복구 정책(processing 잔류 경고, inbox 오래된 순 재발행, 포화 시 재시도와 최대 대기)은 `RecoverOrderFilesService`가 가진다. executor 종료 여부 판정은 Spring 타입을 아는 발행 어댑터가 하고, 거절을 `OrderQueueFullException`으로 바꿀 때 종료 여부를 담아 서비스에 알린다. 수신 서비스는 종료 여부와 무관하게 포화(503)로 처리한다.
 - 의존 방향은 어댑터 → 애플리케이션 → 도메인 한 방향이다. 이를 ArchUnit 테스트(`ArchitectureTest`)로 강제한다.
