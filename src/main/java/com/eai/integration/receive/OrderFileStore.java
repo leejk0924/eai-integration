@@ -57,6 +57,22 @@ public class OrderFileStore {
         }
     }
 
+    public void move(String fileId, Stage from, Stage to) {
+        try {
+            Files.move(path(from, fileId), path(to, fileId), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public void delete(Stage stage, String fileId) {
+        try {
+            Files.deleteIfExists(path(stage, fileId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     public Path path(Stage stage, String fileId) {
         return baseDir.resolve(stage.directoryName()).resolve(fileId + EXTENSION);
     }

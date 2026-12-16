@@ -1,7 +1,10 @@
 package com.eai.integration.receive;
 
+import com.eai.integration.receive.OrderFileStore.Stage;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +20,7 @@ public class OrderController {
 
     private final XmlWellFormedValidator validator;
     private final OrderFileStore store;
+    private final ApplicationEventPublisher publisher;
 
     @PostMapping(
             consumes = {MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE},
@@ -26,6 +30,12 @@ public class OrderController {
             return ResponseEntity.badRequest().body(Map.of("error", "XML 형식이 올바르지 않습니다"));
         }
         String fileId = store.saveToInbox(content);
+        try {
+            publisher.publishEvent(new OrderFileReceivedEvent(fileId));
+        } catch (TaskRejectedException e) {
+            store.delete(Stage.INBOX, fileId);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "처리 대기열이 가득 찼습니다. 잠시 후 다시 보내주세요"));
+        }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("fileId", fileId));
     }
 }

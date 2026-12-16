@@ -7,6 +7,9 @@ spring:
     default: local
 
 eai:
+  executor:
+    threads: ${EXECUTOR_THREADS:1}
+    queue-capacity: ${EXECUTOR_QUEUE_CAPACITY:3}
   storage:
     base-dir: ${STORAGE_BASE_DIR:data}
   tables:
