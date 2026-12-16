@@ -1,0 +1,32 @@
+package com.eai.integration.receive;
+
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+
+    private final XmlWellFormedValidator validator;
+    private final OrderFileStore store;
+
+    public OrderController(XmlWellFormedValidator validator, OrderFileStore store) {
+        this.validator = validator;
+        this.store = store;
+    }
+
+    @PostMapping(consumes = {MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE})
+    public ResponseEntity<Map<String, String>> receive(@RequestBody byte[] content) {
+        if (!validator.isWellFormed(content)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "XML 형식이 올바르지 않습니다"));
+        }
+        String fileId = store.saveToInbox(content);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("fileId", fileId));
+    }
+}
