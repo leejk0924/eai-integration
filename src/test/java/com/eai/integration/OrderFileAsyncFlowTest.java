@@ -50,7 +50,7 @@ class OrderFileAsyncFlowTest {
         volatile boolean fail;
 
         @Override
-        public void process(Path file) {
+        public void process(String fileId, Path file) {
             try {
                 if (!release.await(5, TimeUnit.SECONDS)) {
                     throw new IllegalStateException("release 대기 시간 초과");

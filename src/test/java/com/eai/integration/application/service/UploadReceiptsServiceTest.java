@@ -9,10 +9,13 @@ import com.eai.integration.domain.NewOrder;
 import com.eai.integration.domain.Order;
 import com.eai.integration.domain.OrderStatus;
 import com.eai.integration.domain.Receipt;
+import com.eai.integration.support.LogCapture;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class UploadReceiptsServiceTest {
@@ -60,6 +63,11 @@ class UploadReceiptsServiceTest {
 
     void put(String id, OrderStatus status) {
         store.put(id, new Order(id, "U1", "I1", "김철수", "서울", "셔츠", "1000", status));
+    }
+
+    static String field(String line, String name) {
+        Matcher m = Pattern.compile("\"" + name + "\":\"([^\"]*)\"").matcher(line);
+        return m.find() ? m.group(1) : null;
     }
 
     OrderStatus status(String id) {
@@ -199,5 +207,72 @@ class UploadReceiptsServiceTest {
         service.recoverUploading();
 
         assertThat(status("A001")).isEqualTo(OrderStatus.RECEIPT_FAILED);
+    }
+
+    @Test
+    void 한_주문의_선점과_업로드_로그는_같은_traceId와_orderId를_쓰고_주문마다_traceId가_다르다() {
+        put("A001", OrderStatus.RECEIVED);
+        put("A002", OrderStatus.RECEIVED);
+
+        try (LogCapture capture = new LogCapture(UploadReceiptsService.class)) {
+            service.uploadReceipts(10);
+
+            List<String> logs = capture.messages();
+            assertThat(logs).hasSize(4);
+            assertThat(field(logs.get(0), "orderId")).isEqualTo("A001");
+            assertThat(field(logs.get(0), "step")).isEqualTo("claim-receipt");
+            assertThat(field(logs.get(1), "orderId")).isEqualTo("A001");
+            assertThat(field(logs.get(1), "to")).isEqualTo("RECEIPT_UPLOADED");
+            assertThat(field(logs.get(1), "traceId")).isEqualTo(field(logs.get(0), "traceId"));
+            assertThat(field(logs.get(2), "orderId")).isEqualTo("A002");
+            assertThat(field(logs.get(2), "traceId")).isNotEqualTo(field(logs.get(0), "traceId"));
+            assertThat(field(logs.get(3), "traceId")).isEqualTo(field(logs.get(2), "traceId"));
+        }
+    }
+
+    @Test
+    void 업로드_실패_로그는_선점과_같은_traceId에_failed_결과로_남는다() {
+        put("A001", OrderStatus.RECEIVED);
+        failing.add("홍길동_A001.txt");
+
+        try (LogCapture capture = new LogCapture(UploadReceiptsService.class)) {
+            service.uploadReceipts(10);
+
+            List<String> logs = capture.messages();
+            assertThat(logs).hasSize(3);
+            assertThat(logs).allSatisfy(line -> assertThat(field(line, "orderId")).isEqualTo("A001"));
+            assertThat(logs).allSatisfy(line -> assertThat(field(line, "traceId")).isEqualTo(field(logs.get(0), "traceId")));
+            assertThat(field(logs.get(1), "result")).isEqualTo("failed");
+            assertThat(field(logs.get(1), "to")).isEqualTo("RECEIPT_FAILED");
+            assertThat(field(logs.get(2), "result")).isEqualTo("success");
+            assertThat(field(logs.get(2), "step")).isEqualTo("record-receipt-failure");
+        }
+    }
+
+    @Test
+    void 잔류_주문의_복구_로그도_orderId와_새_traceId를_갖는다() {
+        put("A001", OrderStatus.RECEIPT_UPLOADING);
+
+        try (LogCapture capture = new LogCapture(UploadReceiptsService.class)) {
+            service.recoverUploading();
+
+            List<String> logs = capture.messages();
+            assertThat(logs).hasSize(1);
+            assertThat(field(logs.get(0), "orderId")).isEqualTo("A001");
+            assertThat(field(logs.get(0), "traceId")).isNotEqualTo("A001").isNotBlank();
+        }
+    }
+
+    @Test
+    void 갱신이_0건이면_성공_로그_없이_실패_로그만_남긴다() {
+        put("A001", OrderStatus.RECEIVED);
+        failUpdateTo = OrderStatus.RECEIPT_UPLOADING;
+
+        try (LogCapture capture = new LogCapture(UploadReceiptsService.class)) {
+            service.uploadReceipts(10);
+
+            assertThat(capture.messages()).hasSize(1);
+            assertThat(field(capture.messages().get(0), "result")).isEqualTo("failed");
+        }
     }
 }

@@ -22,12 +22,11 @@ public class OrderFileProcessor {
     private final OrderFileParser parser;
     private final OrderRepository repository;
 
-    public void process(Path file) {
+    public void process(String fileId, Path file) {
         List<NewOrder> orders = OrderAssembler.assemble(parser.parse(file));
         List<String> orderIds = repository.saveAll(orders);
-        String traceId = file.getFileName().toString();
         for (int i = 0; i < orderIds.size(); i++) {
-            log.info(StageLog.success(traceId, orderIds.get(i), SAVE_STEP, NEW, orders.get(i).status().name()));
+            log.info(StageLog.success(fileId, orderIds.get(i), SAVE_STEP, NEW, orders.get(i).status().name()));
         }
     }
 }
