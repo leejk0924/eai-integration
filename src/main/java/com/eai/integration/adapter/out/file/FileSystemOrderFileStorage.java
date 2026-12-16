@@ -2,7 +2,7 @@ package com.eai.integration.adapter.out.file;
 
 import com.eai.integration.application.port.out.OrderFileStorage;
 import com.eai.integration.domain.FileStage;
-import com.eai.integration.receive.StorageProperties;
+import com.eai.integration.config.StorageProperties;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;

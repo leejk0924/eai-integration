@@ -1,4 +1,4 @@
-package com.eai.integration.receive;
+package com.eai.integration.config;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
